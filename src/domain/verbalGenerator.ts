@@ -1,4 +1,5 @@
 ﻿import {
+  analogyPrompt,
   generateFromFamilies,
   pick,
   shuffleWith,
@@ -27,7 +28,7 @@ const oddWords = (rng: Rng): Draft | null => {
   const [from, other] = shuffleWith(rng, wordCategories).slice(0, 2)
   const groups = [from.group, other.group]
 
-  if (groups.includes('home') && groups.includes('kitchen')) {
+  if ((groups.includes('home') && groups.includes('kitchen')) || from.group !== other.group) {
     return null
   }
 
@@ -36,7 +37,7 @@ const oddWords = (rng: Rng): Draft | null => {
 
   return {
     skill: 'מיון',
-    difficulty: from.group === other.group ? 2 : 1,
+    difficulty: 1,
     prompt: 'איזו מילה אינה שייכת לקבוצה?',
     correct: odd,
     wrong: [a, b, c],
@@ -57,7 +58,7 @@ const oddSubGroup = (rng: Rng): Draft | null => {
 
   return {
     skill: 'מיון',
-    difficulty: 3,
+    difficulty: 2,
     prompt: 'איזו מילה אינה שייכת לקבוצה?',
     correct: odd,
     wrong: [a, b, c],
@@ -140,7 +141,7 @@ const oddMultiples = (rng: Rng): Draft | null => {
   return numberDraft(
     members,
     odd,
-    2,
+    1,
     `${members.join(', ')} הם כפולות של ${divisor}, ואילו ${odd} אינו מתחלק ב־${divisor}.`,
   )
 }
@@ -214,7 +215,7 @@ const analogy =
     return {
       skill: 'אנלוגיות',
       difficulty: level,
-      prompt: `${first[0]} : ${first[1]} בדומה ל:`,
+      prompt: analogyPrompt(first[0], first[1]),
       correct: `${second[0]} : ${second[1]}`,
       wrong: distractors.map((pair) => `${pair[0]} : ${pair[1]}`),
       explanation: `${main.rule}: ${first[0]} – ${first[1]}, וכך ${second[0]} – ${second[1]}.`,
@@ -259,13 +260,13 @@ const statementText = (rng: Rng, attribute: OrderAttribute, higher: Person, lowe
 }
 
 const logicChain =
-  (count: 3 | 4, ask: 'top' | 'bottom' | 'second', difficulty: Difficulty) =>
+  (ask: 'top' | 'bottom' | 'second', difficulty: Difficulty) =>
   (rng: Rng): Draft | null => {
     const attribute = pick(rng, orderAttributes)
-    const cast = shuffleWith(rng, people).slice(0, count)
+    const cast = shuffleWith(rng, people).slice(0, 4)
     const statements: Statement[] = cast.slice(0, -1).map((_, index) => [index, index + 1])
-    const orders = consistentOrders(count, statements)
-    const position = ask === 'top' ? 0 : ask === 'bottom' ? count - 1 : 1
+    const orders = consistentOrders(4, statements)
+    const position = ask === 'top' ? 0 : ask === 'bottom' ? 3 : 1
     const answers = new Set(orders.map((order) => order[position]))
 
     if (answers.size !== 1) {
@@ -279,7 +280,7 @@ const logicChain =
     )
     const question =
       ask === 'second'
-        ? `אם מסדרים את ${count === 4 ? 'ארבעת' : 'שלושת'} הילדים ${attribute.order}, מי נמצא במקום השני?`
+        ? `אם מסדרים את ארבעת הילדים ${attribute.order}, מי נמצא במקום השני?`
         : `מי מהם ${ask === 'top' ? attribute.top : attribute.bottom}?`
     const names = cast.map((person) => person.name)
     const wrongNames = names.filter((name) => name !== answer)
@@ -289,7 +290,7 @@ const logicChain =
       difficulty,
       prompt: `${texts.join(' ')} ${question}`,
       correct: answer,
-      wrong: count === 3 ? [...wrongNames, 'לא ניתן לדעת'] : wrongNames,
+      wrong: wrongNames,
       explanation: `לפי המשפטים, הסדר ${attribute.order} הוא: ${names.join(', ')}. לכן התשובה היא ${answer}.`,
     }
   }
@@ -323,7 +324,7 @@ const logicUnknown = (rng: Rng): Draft | null => {
 
   return {
     skill: 'היגיון מילולי',
-    difficulty: 3,
+    difficulty: 2,
     prompt: `${texts.join(' ')} מי מהם ${ask === 'top' ? attribute.top : attribute.bottom}?`,
     correct: 'לא ניתן לדעת',
     wrong: cast.map((person) => person.name),
@@ -332,11 +333,11 @@ const logicUnknown = (rng: Rng): Draft | null => {
 }
 
 const antonym = (rng: Rng): Draft => {
-  const entry = pick(rng, antonyms)
+  const entry = pick(rng, antonyms.filter((item) => item.difficulty === 2))
 
   return {
     skill: 'יחסי מילים',
-    difficulty: entry.difficulty,
+    difficulty: 1,
     prompt: `מהי המילה ההפוכה במשמעותה למילה "${entry.word}"?`,
     correct: entry.answer,
     wrong: entry.wrong,
@@ -349,7 +350,7 @@ const meaning = (rng: Rng): Draft => {
 
   return {
     skill: 'משמעות מילים',
-    difficulty: entry.difficulty,
+    difficulty: entry.difficulty === 3 ? 2 : 1,
     prompt: `מה פירוש המילה "${entry.word}"?`,
     correct: entry.answer,
     wrong: entry.wrong,
@@ -358,24 +359,22 @@ const meaning = (rng: Rng): Draft => {
 }
 
 const families: FamilySpec[] = [
-  { build: oddWords, count: 12 },
-  { build: oddSubGroup, count: 6 },
-  { build: oddMultiples, count: 3 },
+  { build: oddWords, count: 8 },
+  { build: oddSubGroup, count: 8 },
+  { build: oddMultiples, count: 5 },
   { build: oddSquares, count: 2 },
   { build: oddPrimes, count: 2 },
-  { build: analogy(1), count: 11 },
-  { build: analogy(2), count: 8 },
-  { build: analogy(3), count: 6 },
-  { build: logicChain(3, 'top', 1), count: 2 },
-  { build: logicChain(3, 'bottom', 1), count: 2 },
-  { build: logicChain(4, 'top', 2), count: 3 },
-  { build: logicChain(4, 'bottom', 2), count: 2 },
-  { build: logicChain(4, 'second', 3), count: 3 },
+  { build: analogy(1), count: 8 },
+  { build: analogy(2), count: 10 },
+  { build: analogy(3), count: 8 },
+  { build: logicChain('top', 1), count: 3 },
+  { build: logicChain('bottom', 1), count: 3 },
+  { build: logicChain('second', 2), count: 4 },
   { build: logicUnknown, count: 3 },
-  { build: antonym, count: 15 },
+  { build: antonym, count: 10 },
   { build: meaning, count: 10 },
 ]
 
-export function generateVerbalQuestions(takenPrompts: ReadonlySet<string>, firstNumber: number): Question[] {
-  return generateFromFamilies(families, 'verbal', 'v', firstNumber, takenPrompts, 20240911)
+export function generateVerbalQuestions(takenPrompts: ReadonlySet<string>): Question[] {
+  return generateFromFamilies(families, 'verbal', 'v2-', 1, takenPrompts, 20240911)
 }

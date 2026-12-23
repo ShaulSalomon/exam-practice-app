@@ -1,4 +1,6 @@
 import type {
+  CubeSymbol,
+  Fold,
   SpatialFill,
   SpatialGlyph,
   SpatialOrientedKind,
@@ -40,6 +42,27 @@ export function isPlain(glyph: SpatialGlyph): glyph is PlainGlyph {
   return (plainKinds as string[]).includes(glyph.kind)
 }
 
+export type Region = { top: number; bottom: number; left: number; right: number }
+
+export const fullSheet: Region = { top: 0, bottom: 3, left: 0, right: 3 }
+
+// The part of a folded 4x4 sheet that remains; the named side is where the folded half lands.
+export function foldRegion(region: Region, fold: Fold): Region {
+  const columns = (region.right - region.left + 1) / 2
+  const rows = (region.bottom - region.top + 1) / 2
+
+  if (fold === 'left') {
+    return { ...region, right: region.right - columns }
+  }
+  if (fold === 'right') {
+    return { ...region, left: region.left + columns }
+  }
+  if (fold === 'up') {
+    return { ...region, bottom: region.bottom - rows }
+  }
+  return { ...region, top: region.top + rows }
+}
+
 export function mod(value: number, modulus: number): number {
   return ((value % modulus) + modulus) % modulus
 }
@@ -78,12 +101,41 @@ export function withOrientation(glyph: OrientedGlyph, orientation: Orientation):
   return normalized.mirror ? { ...turned, mirror: true } : turned
 }
 
+const symbolNames: Record<CubeSymbol, string> = {
+  dot: 'עיגול מלא',
+  ring: 'עיגול ריק',
+  block: 'ריבוע מלא',
+  frame: 'ריבוע ריק',
+  plus: 'פלוס',
+  cross: 'איקס',
+}
+export const cubeSymbols = Object.keys(symbolNames) as CubeSymbol[]
+
+// Lattice segments in a cell: 0-3 sides (top, right, bottom, left), 4 horizontal middle,
+// 5 vertical middle, 6 and 7 diagonals. Dots 0-3 sit in the four quarters.
+export const lineSegmentCount = 8
+export const lineDotCount = 4
+const segmentNames = ['קו עליון', 'קו ימני', 'קו תחתון', 'קו שמאלי', 'קו אמצע אופקי', 'קו אמצע אנכי', 'אלכסון יורד', 'אלכסון עולה']
+const quarterNames = ['למעלה', 'מימין', 'משמאל', 'למטה']
+
+const sorted = (values: number[]): string => [...values].sort((left, right) => left - right).join('.')
+
 export function glyphKey(glyph: SpatialGlyph): string {
-  if (glyph.kind === 'polygon') {
-    return `polygon:${glyph.sides}:${glyph.dot}`
-  }
-  if (glyph.kind === 'missing') {
-    return 'missing'
+  switch (glyph.kind) {
+    case 'polygon':
+      return `polygon:${glyph.sides}:${glyph.dot}`
+    case 'missing':
+      return 'missing'
+    case 'lines':
+      return `lines:${sorted(glyph.segments)}:${sorted(glyph.dots)}`
+    case 'paper':
+      return `paper:${glyph.folds.join('.')}:${sorted(glyph.holes)}`
+    case 'net':
+      return `net:${glyph.faces.map((face) => `${face.row}${face.column}${face.symbol}`).join('.')}`
+    case 'cube':
+      return `cube:${glyph.top}:${glyph.front}:${glyph.right}`
+    case 'symbol':
+      return `symbol:${glyph.symbol}`
   }
   if (isOriented(glyph)) {
     const orientation = orientationOf(glyph)
@@ -93,11 +145,25 @@ export function glyphKey(glyph: SpatialGlyph): string {
 }
 
 export function describeGlyph(glyph: SpatialGlyph): string {
-  if (glyph.kind === 'polygon') {
-    return `נקודה בקודקוד ${glyph.dot + 1}`
-  }
-  if (glyph.kind === 'missing') {
-    return 'חסר'
+  switch (glyph.kind) {
+    case 'polygon':
+      return `נקודה בקודקוד ${glyph.dot + 1}`
+    case 'missing':
+      return 'חסר'
+    case 'lines': {
+      const parts = [...glyph.segments.map((segment) => segmentNames[segment]), ...glyph.dots.map((item) => `נקודה ${quarterNames[item]}`)]
+      return `ציור: ${parts.join(', ')}`
+    }
+    case 'paper':
+      return glyph.folds.length === 0
+        ? `דף פתוח, חורים: ${glyph.holes.map((hole) => `שורה ${Math.floor(hole / 4) + 1} עמודה ${(hole % 4) + 1}`).join(', ')}`
+        : 'דף מקופל'
+    case 'net':
+      return 'פריסת קובייה'
+    case 'cube':
+      return `קובייה: למעלה ${symbolNames[glyph.top]}, משמאל ${symbolNames[glyph.front]}, מימין ${symbolNames[glyph.right]}`
+    case 'symbol':
+      return symbolNames[glyph.symbol]
   }
   const base = `${kindNames[glyph.kind]} ${fillName(glyph.fill, glyph.kind)}`
   if (isOriented(glyph)) {

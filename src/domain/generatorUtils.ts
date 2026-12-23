@@ -30,6 +30,12 @@ export function shuffleWith<T>(rng: Rng, items: readonly T[]): T[] {
   return result
 }
 
+// Keeps math expressions and number lists left-to-right inside Hebrew text.
+export const ltr = (text: string | number): string => `\u2066${text}\u2069`
+
+export const analogyPrompt = (first: string, second: string): string =>
+  `לאיזה צמד מילים אותה חוקיות כמו ${first} : ${second}?`
+
 export type Person = { name: string; female: boolean }
 
 export const people: readonly Person[] = [

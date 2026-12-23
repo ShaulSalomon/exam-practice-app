@@ -1,6 +1,11 @@
 export type Category = 'verbal' | 'math' | 'spatial'
 
-export type Difficulty = 1 | 2 | 3
+export type Difficulty = 1 | 2 | 3 | 4 | 5
+export type DifficultyRange = { min: Difficulty; max: Difficulty }
+
+export type Fold = 'left' | 'right' | 'up' | 'down'
+export type CubeSymbol = 'dot' | 'ring' | 'block' | 'frame' | 'plus' | 'cross'
+export type NetFace = { row: number; column: number; symbol: CubeSymbol }
 
 export type SpatialFill = 'white' | 'black' | 'striped'
 export type SpatialRotation = 0 | 90 | 180 | 270
@@ -13,15 +18,22 @@ export type SpatialGlyph =
   | { kind: SpatialOrientedKind; fill: SpatialFill; rotation: SpatialRotation; mirror?: boolean }
   | { kind: 'polygon'; sides: number; dot: number }
   | { kind: 'missing' }
+  // Segment and dot indexes are listed in spatialGlyphs.
+  | { kind: 'lines'; segments: number[]; dots: number[] }
+  // A square sheet folded in the listed order; holes are cells of a 4x4 grid.
+  | { kind: 'paper'; folds: Fold[]; holes: number[] }
+  | { kind: 'net'; faces: NetFace[] }
+  | { kind: 'cube'; top: CubeSymbol; front: CubeSymbol; right: CubeSymbol }
+  | { kind: 'symbol'; symbol: CubeSymbol }
 
 export type SpatialVisualSpec = {
-  layout: 'sequence' | 'grid' | 'analogy'
+  layout: 'sequence' | 'grid' | 'analogy' | 'net'
   cells: SpatialGlyph[]
   label: string
 }
 
 // Defines what a spatial question asks when the visuals alone do not say so.
-export type SpatialTask = 'odd' | 'rotated' | 'mirrored'
+export type SpatialTask = 'odd' | 'rotated' | 'mirrored' | 'unfold' | 'opposite' | 'corner'
 
 export type Question = {
   id: string

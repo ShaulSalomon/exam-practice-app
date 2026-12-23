@@ -23,7 +23,8 @@ export default defineConfig({
         orientation: 'any',
         icons: [
           { src: './app-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          { src: './app-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+          { src: './app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: './app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
       workbox: {

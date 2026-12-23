@@ -1,5 +1,6 @@
 import { Fragment, useId } from 'react'
-import type { SpatialFill, SpatialGlyph, SpatialVisualSpec } from '../domain/types'
+import { foldRegion, fullSheet, type Region } from '../domain/spatialGlyphs'
+import type { CubeSymbol, Fold, SpatialFill, SpatialGlyph, SpatialVisualSpec } from '../domain/types'
 
 const INK = '#1f2a24'
 const CENTER = 50
@@ -27,7 +28,134 @@ function toAttribute(points: Point[]): string {
   return points.map(([x, y]) => `${x},${y}`).join(' ')
 }
 
+const segmentLines: Array<[Point, Point]> = [
+  [[16, 16], [84, 16]],
+  [[84, 16], [84, 84]],
+  [[16, 84], [84, 84]],
+  [[16, 16], [16, 84]],
+  [[16, 50], [84, 50]],
+  [[50, 16], [50, 84]],
+  [[16, 16], [84, 84]],
+  [[16, 84], [84, 16]],
+]
+const quarterDots: Point[] = [[33, 24], [76, 33], [24, 67], [67, 76]]
+
+const foldArrowColor = '#176b52'
+
+function Paper({ folds, holes }: { folds: Fold[]; holes: number[] }) {
+  const regions = folds.reduce((list, fold) => [...list, foldRegion(list[list.length - 1], fold)], [fullSheet])
+  const box = ({ top, bottom, left, right }: Region) => ({
+    x: 10 + left * 20,
+    y: 10 + top * 20,
+    width: (right - left + 1) * 20,
+    height: (bottom - top + 1) * 20,
+  })
+  const current = box(regions[regions.length - 1])
+  let arrow = null
+
+  if (folds.length > 0 && holes.length === 0) {
+    const before = box(regions[regions.length - 2])
+    const to: Point = [current.x + current.width / 2, current.y + current.height / 2]
+    // The centre of the folded-away half mirrors the centre of the remaining half.
+    const from: Point = [2 * (before.x + before.width / 2) - to[0], 2 * (before.y + before.height / 2) - to[1]]
+    const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
+    const head = [angle + 2.6, angle - 2.6].map((side): Point => [to[0] + 10 * Math.cos(side), to[1] + 10 * Math.sin(side)])
+    arrow = (
+      <>
+        <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={foldArrowColor} strokeWidth="3.5" />
+        <polygon points={toAttribute([to, ...head])} fill={foldArrowColor} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <rect x="10" y="10" width="80" height="80" fill="none" stroke="#9aa59d" strokeWidth="1.5" strokeDasharray="4 4" />
+      <rect {...current} fill={folds.length > 0 ? '#e7ece6' : '#fff'} stroke={INK} strokeWidth="2.5" />
+      {holes.map((hole) => <circle key={hole} cx={20 + (hole % 4) * 20} cy={20 + Math.floor(hole / 4) * 20} r="6" fill={INK} />)}
+      {arrow}
+    </>
+  )
+}
+
+// Every symbol looks the same after quarter turns, so only its position on the cube matters.
+function CubeMark({ symbol }: { symbol: CubeSymbol }) {
+  const stroke = { stroke: INK, strokeWidth: 10, fill: 'none' }
+
+  switch (symbol) {
+    case 'dot':
+      return <circle cx="50" cy="50" r="28" fill={INK} />
+    case 'ring':
+      return <circle cx="50" cy="50" r="24" {...stroke} />
+    case 'block':
+      return <rect x="24" y="24" width="52" height="52" fill={INK} />
+    case 'frame':
+      return <rect x="28" y="28" width="44" height="44" {...stroke} />
+    case 'plus':
+      return <path d="M50 18V82M18 50H82" {...stroke} />
+    case 'cross':
+      return <path d="M27 27L73 73M27 73L73 27" {...stroke} />
+  }
+}
+
+function Cube({ top, front, right }: { top: CubeSymbol; front: CubeSymbol; right: CubeSymbol }) {
+  // Each face maps a 100x100 square onto its parallelogram.
+  const faces: Array<[CubeSymbol, string, string]> = [
+    [top, 'matrix(0.4 -0.21 0.4 0.21 10 29)', '#fff'],
+    [front, 'matrix(0.4 0.21 0 0.44 10 29)', '#e7ece6'],
+    [right, 'matrix(0.4 -0.21 0 0.44 50 50)', '#d5ddd4'],
+  ]
+
+  return (
+    <>
+      {faces.map(([symbol, transform, shade]) => (
+        <g key={symbol} transform={transform}>
+          <rect width="100" height="100" fill={shade} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+          <CubeMark symbol={symbol} />
+        </g>
+      ))}
+    </>
+  )
+}
+
 function GlyphShape({ glyph, patternId }: { glyph: SpatialGlyph; patternId: string }) {
+  if (glyph.kind === 'lines') {
+    return (
+      <>
+        {glyph.segments.map((segment) => {
+          const [[x1, y1], [x2, y2]] = segmentLines[segment]
+          return <line key={segment} x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
+        })}
+        {glyph.dots.map((dot) => <circle key={dot} cx={quarterDots[dot][0]} cy={quarterDots[dot][1]} r="7" fill={INK} />)}
+      </>
+    )
+  }
+
+  if (glyph.kind === 'paper') {
+    return <Paper folds={glyph.folds} holes={glyph.holes} />
+  }
+
+  if (glyph.kind === 'net') {
+    return (
+      <>
+        {glyph.faces.map((face) => (
+          <g key={face.symbol} transform={`translate(${face.column * 100} ${face.row * 100})`}>
+            <rect width="100" height="100" fill="#fff" stroke={INK} strokeWidth="3" />
+            <CubeMark symbol={face.symbol} />
+          </g>
+        ))}
+      </>
+    )
+  }
+
+  if (glyph.kind === 'cube') {
+    return <Cube top={glyph.top} front={glyph.front} right={glyph.right} />
+  }
+
+  if (glyph.kind === 'symbol') {
+    return <CubeMark symbol={glyph.symbol} />
+  }
+
   if (glyph.kind === 'missing') {
     return (
       <>
@@ -93,7 +221,7 @@ export function SpatialVisual({ spec, compact = false }: SpatialVisualProps) {
         return (
           <Fragment key={index}>
             <div className="spatial-cell">
-              <svg viewBox="0 0 100 100" aria-hidden="true">
+              <svg viewBox={glyph.kind === 'net' ? '-4 -4 408 308' : '0 0 100 100'} aria-hidden="true">
                 <defs>
                   <pattern id={patternId} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                     <rect width="9" height="9" fill="#fff" />

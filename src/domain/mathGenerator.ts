@@ -1,6 +1,7 @@
 import {
   byGender,
   generateFromFamilies,
+  ltr,
   people,
   pick,
   randInt,
@@ -11,75 +12,6 @@ import {
 import type { Question } from './types'
 
 const maqaf = '־'
-
-const mulDiv = (rng: Rng): Draft => {
-  const a = randInt(rng, 6, 15)
-  const b = randInt(rng, 3, 12)
-  const product = a * b
-
-  if (rng() < 0.6) {
-    return {
-      skill: 'חשבונות',
-      difficulty: 1,
-      prompt: `כמה הם ${a} × ${b}?`,
-      correct: product,
-      wrong: [product + a, product - b, product + b, product + 10, product - 10, product - a],
-      explanation: `${a} כפול ${b} שווה ${product}.`,
-    }
-  }
-
-  return {
-    skill: 'חשבונות',
-    difficulty: 1,
-    prompt: `כמה הם ${product} ÷ ${b}?`,
-    correct: a,
-    wrong: [a + 1, a - 1, a + 2, a - 2, b, a + 10],
-    explanation: `${product} מחולק ב־${b} שווה ${a}, כי ${a} × ${b} = ${product}.`,
-  }
-}
-
-const missing = (rng: Rng): Draft => {
-  const a = randInt(rng, 18, 79)
-  const c = randInt(rng, 14, 58)
-  const sum = a + c
-
-  if (rng() < 0.5) {
-    return {
-      skill: 'חיבור וחיסור',
-      difficulty: 1,
-      prompt: `איזה מספר משלים: ${a} + __ = ${sum}?`,
-      correct: c,
-      wrong: [c + 10, c - 10, c + 1, c - 1, c + 2],
-      explanation: `${sum} פחות ${a} שווה ${c}.`,
-    }
-  }
-
-  return {
-    skill: 'חיבור וחיסור',
-    difficulty: 1,
-    prompt: `איזה מספר משלים: ${sum} - __ = ${a}?`,
-    correct: c,
-    wrong: [c + 10, c - 10, c + 1, c - 1, sum],
-    explanation: `${sum} פחות ${a} שווה ${c}, ולכן ${sum} - ${c} = ${a}.`,
-  }
-}
-
-const seqArith = (rng: Rng): Draft => {
-  const up = rng() < 0.6
-  const step = randInt(rng, 2, 9)
-  const start = up ? randInt(rng, 1, 40) : randInt(rng, 60, 100)
-  const terms = Array.from({ length: 6 }, (_, index) => start + (up ? 1 : -1) * step * index)
-  const answer = terms[5]
-
-  return {
-    skill: 'סדרות',
-    difficulty: 1,
-    prompt: `השלימו את הסדרה: ${terms.slice(0, 5).join(', ')}, __`,
-    correct: answer,
-    wrong: [answer + 1, answer - 1, answer + (up ? step : -step), answer + (up ? -step : step), answer + 2],
-    explanation: `כל איבר ${up ? 'גדול' : 'קטן'} מהקודם ב־${step}, ולכן האיבר הבא הוא ${answer}.`,
-  }
-}
 
 const seqGrow = (rng: Rng): Draft => {
   const start = randInt(rng, 1, 12)
@@ -97,7 +29,7 @@ const seqGrow = (rng: Rng): Draft => {
   return {
     skill: 'סדרות',
     difficulty: 2,
-    prompt: `השלימו את הסדרה: ${shown.join(', ')}, __`,
+    prompt: `השלימו את הסדרה: ${ltr(`${shown.join(', ')}, ?`)}`,
     correct: answer,
     wrong: [last + gaps[3], last + gaps[4] + growth, answer + 1, answer - 1, last + gaps[4] - growth],
     explanation: `ההפרשים בין האיברים הם ${gaps.slice(0, 4).join(', ')}, וכל הפרש גדול מהקודם ב־${growth}. ההפרש הבא הוא ${gaps[4]}, ולכן ${last} + ${gaps[4]} = ${answer}.`,
@@ -113,8 +45,8 @@ const seqGeo = (rng: Rng): Draft => {
 
   return {
     skill: 'סדרות',
-    difficulty: 2,
-    prompt: `השלימו את הסדרה: ${terms.slice(0, 4).join(', ')}, __`,
+    difficulty: 1,
+    prompt: `השלימו את הסדרה: ${ltr(`${terms.slice(0, 4).join(', ')}, ?`)}`,
     correct: answer,
     wrong: [last + (last - terms[2]), answer + ratio, answer - ratio, answer + 10, answer - 10],
     explanation: `כל איבר גדול פי ${ratio} מהקודם, ולכן ${last} × ${ratio} = ${answer}.`,
@@ -132,7 +64,7 @@ const seqAlt = (rng: Rng): Draft => {
   return {
     skill: 'סדרות',
     difficulty: 3,
-    prompt: `השלימו את הסדרה: ${terms.slice(0, 7).join(', ')}, __`,
+    prompt: `השלימו את הסדרה: ${ltr(`${terms.slice(0, 7).join(', ')}, ?`)}`,
     correct: answer,
     wrong: [terms[6] + stepA, terms[6] + stepB, answer + 1, answer - 1, answer + stepA],
     explanation: `הסדרה בנויה משתי סדרות שמשתלבות: במקומות האי־זוגיים מוסיפים ${stepA} בכל פעם (${terms[0]}, ${terms[2]}, ${terms[4]}, ${terms[6]}), ובמקומות הזוגיים ${stepB > 0 ? 'מוסיפים' : 'מחסירים'} ${Math.abs(stepB)} (${terms[1]}, ${terms[3]}, ${terms[5]}). לכן האיבר הבא הוא ${terms[5]} ${stepB > 0 ? '+' : '-'} ${Math.abs(stepB)} = ${answer}.`,
@@ -140,34 +72,28 @@ const seqAlt = (rng: Rng): Draft => {
 }
 
 const fractions: Array<{ num: number; den: number; name: string }> = [
-  { num: 1, den: 2, name: 'חצי' },
-  { num: 1, den: 3, name: 'שליש' },
   { num: 2, den: 3, name: 'שני שלישים' },
-  { num: 1, den: 4, name: 'רבע' },
   { num: 3, den: 4, name: 'שלושה רבעים' },
-  { num: 1, den: 5, name: 'חמישית' },
   { num: 2, den: 5, name: 'שתי חמישיות' },
   { num: 3, den: 5, name: 'שלוש חמישיות' },
-  { num: 1, den: 10, name: 'עשירית' },
   { num: 3, den: 10, name: 'שלוש עשיריות' },
+  { num: 5, den: 6, name: 'חמש שישיות' },
+  { num: 3, den: 8, name: 'שלוש שמיניות' },
 ]
 
 const fractionOf = (rng: Rng): Draft => {
   const fraction = pick(rng, fractions)
-  const unit = randInt(rng, 2, 16)
+  const unit = randInt(rng, 3, 16)
   const total = fraction.den * unit
   const answer = fraction.num * unit
 
   return {
     skill: 'שברים',
-    difficulty: fraction.num === 1 ? 1 : 2,
+    difficulty: 1,
     prompt: `כמה זה ${fraction.name} מ${maqaf}${total}?`,
     correct: answer,
     wrong: [unit, total - answer, answer + fraction.num, answer + unit, answer - 1, answer + 1],
-    explanation:
-      fraction.num === 1
-        ? `${total} ÷ ${fraction.den} = ${answer}.`
-        : `קודם מחלקים: ${total} ÷ ${fraction.den} = ${unit}, ואז מכפילים ב־${fraction.num}: ${unit} × ${fraction.num} = ${answer}.`,
+    explanation: `קודם מחלקים: ${ltr(`${total} ÷ ${fraction.den} = ${unit}`)}, ואז מכפילים ב־${fraction.num}: ${ltr(`${unit} × ${fraction.num} = ${answer}`)}.`,
   }
 }
 
@@ -178,7 +104,7 @@ const percentOf = (rng: Rng): Draft => {
 
   return {
     skill: 'אחוזים',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `כמה הם ${percent}% מ${maqaf}${total}?`,
     correct: answer,
     wrong: [total - answer, answer + percent, answer * 2, answer + 5, answer - 2, percent],
@@ -228,7 +154,7 @@ const age = (rng: Rng): Draft => {
 
   return {
     skill: 'גיל ומספרים',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `${person.name} בת ${now}. אמה מבוגרת ממנה ב${maqaf}${gap} שנים. בעוד ${years} שנים, בת כמה תהיה האם?`,
     correct: answer,
     wrong: [now + gap, now + years, gap + years, answer + 1, answer - years],
@@ -271,7 +197,7 @@ const ratio = (rng: Rng): Draft | null => {
 
   return {
     skill: 'יחסים',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `על כל ${a} ${first} יש ${b} ${second}. אם יש ${a * times} ${first}, כמה ${second} יש?`,
     correct: b * times,
     wrong: [a * times + b, b * times + times, b * times - times, a * times, b + times],
@@ -313,7 +239,7 @@ const average = (rng: Rng): Draft | null => {
 
       return {
         skill: 'חקר מידע',
-        difficulty: 2,
+        difficulty: 1,
         prompt: `מהו הממוצע של המספרים ${numbers.join(', ')}?`,
         correct: mean,
         wrong: [mean + 1, mean - 1, mean + 2, mean - 2, Math.max(...numbers)],
@@ -373,7 +299,7 @@ const speed = (rng: Rng): Draft => {
   if (rng() < 0.5) {
     return {
       skill: 'בעיות',
-      difficulty: 2,
+      difficulty: 1,
       prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה קילומטרים תעבור בתוך ${hours} שעות?`,
       correct: v * hours,
       wrong: [v + hours, v * (hours + 1), v * (hours - 1), v * hours + 10, v * hours - 10],
@@ -383,7 +309,7 @@ const speed = (rng: Rng): Draft => {
 
   return {
     skill: 'בעיות',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה שעות תימשך נסיעה של ${v * hours} ק״מ?`,
     correct: hours,
     wrong: [hours + 1, hours - 1, hours + 2, v, hours * 2],
@@ -446,17 +372,6 @@ const rectangle = (rng: Rng): Draft | null => {
 const square = (rng: Rng): Draft => {
   const side = randInt(rng, 3, 16)
 
-  if (rng() < 0.6) {
-    return {
-      skill: 'גיאומטריה',
-      difficulty: 1,
-      prompt: `היקף ריבוע הוא ${4 * side} ס״מ. מהו אורך צלע אחת בס״מ?`,
-      correct: side,
-      wrong: [2 * side, side + 4, side - 2, 4 * side - 4, side * side],
-      explanation: `לריבוע ארבע צלעות שוות, ולכן ${4 * side} ÷ 4 = ${side}.`,
-    }
-  }
-
   return {
     skill: 'גיאומטריה',
     difficulty: 2,
@@ -483,7 +398,7 @@ const shopping = (rng: Rng): Draft => {
   if (rng() < 0.5) {
     return {
       skill: 'בעיות',
-      difficulty: 2,
+      difficulty: 1,
       prompt: `${intro}כמה שקלים ישלם מי שקונה ${buying}?`,
       correct: total,
       wrong: [(k + m) * p, (k + m) * q, total + p, total - q, p + q],
@@ -493,7 +408,7 @@ const shopping = (rng: Rng): Draft => {
 
   return {
     skill: 'בעיות',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `${intro}מי שקונה ${buying} משלם בשטר של 100 שקלים. כמה שקלים עודף יקבל?`,
     correct: 100 - total,
     wrong: [total, 100 - total + p, 100 - total - q, 100 - (k + m) * p, 100 - total + 10],
@@ -501,32 +416,16 @@ const shopping = (rng: Rng): Draft => {
   }
 }
 
-const leftover = (rng: Rng): Draft | null => {
+const leftover = (rng: Rng): Draft => {
   const person = pick(rng, people)
   const he = byGender(person, 'הוא', 'היא')
-
-  if (rng() < 0.5) {
-    const start = randInt(rng, 30, 90)
-    const gave = randInt(rng, 8, 25)
-    const got = randInt(rng, 5, 20)
-
-    return {
-      skill: 'בעיות',
-      difficulty: 1,
-      prompt: `ל${person.name} היו ${start} מדבקות. ${he} ${byGender(person, 'נתן', 'נתנה')} ${gave} מדבקות לחברים, ו${byGender(person, 'קיבל', 'קיבלה')} עוד ${got} מדבקות במתנה. כמה מדבקות יש ל${person.name} עכשיו?`,
-      correct: start - gave + got,
-      wrong: [start + gave + got, start - gave - got, start - gave, start + got, start - gave + got + 10],
-      explanation: `${start} - ${gave} = ${start - gave}, ואז ${start - gave} + ${got} = ${start - gave + got}.`,
-    }
-  }
-
   const bags = randInt(rng, 3, 8)
   const each = randInt(rng, 6, 15)
   const ate = randInt(rng, 5, bags * each - 5)
 
   return {
     skill: 'בעיות',
-    difficulty: 2,
+    difficulty: 1,
     prompt: `${person.name} ${byGender(person, 'קנה', 'קנתה')} ${bags} שקיות סוכריות, ובכל שקית ${each} סוכריות. ${he} ${byGender(person, 'אכל', 'אכלה')} ${ate} סוכריות. כמה סוכריות נשארו?`,
     correct: bags * each - ate,
     wrong: [bags * each + ate, bags * each, bags * each - ate + bags, bags * each - ate - bags, bags + each - ate],
@@ -609,11 +508,8 @@ const counting = (rng: Rng): Draft | null => {
 }
 
 const families: FamilySpec[] = [
-  { build: mulDiv, count: 5 },
-  { build: missing, count: 3 },
-  { build: seqArith, count: 4 },
   { build: seqGrow, count: 5 },
-  { build: seqGeo, count: 4 },
+  { build: seqGeo, count: 5 },
   { build: seqAlt, count: 4 },
   { build: fractionOf, count: 6 },
   { build: percentOf, count: 5 },
@@ -635,6 +531,6 @@ const families: FamilySpec[] = [
   { build: counting, count: 2 },
 ]
 
-export function generateMathQuestions(takenPrompts: ReadonlySet<string>, firstNumber: number): Question[] {
-  return generateFromFamilies(families, 'math', 'm', firstNumber, takenPrompts, 20240601)
+export function generateMathQuestions(takenPrompts: ReadonlySet<string>): Question[] {
+  return generateFromFamilies(families, 'math', 'm2-', 1, takenPrompts, 20240601)
 }

@@ -1,4 +1,6 @@
-import type { Category, Question } from './types'
+import type { Category, DifficultyRange, Question } from './types'
+
+export const allDifficulties: DifficultyRange = { min: 1, max: 5 }
 
 function shuffle<T>(items: T[]): T[] {
   const result = [...items]
@@ -11,9 +13,24 @@ function shuffle<T>(items: T[]): T[] {
   return result
 }
 
+// Random order that takes one question of every skill before repeating a skill.
+function spreadSkills(pool: Question[]): Question[] {
+  const used = new Map<string, number>()
+
+  return shuffle(pool)
+    .map((question) => {
+      const turn = used.get(question.skill) ?? 0
+      used.set(question.skill, turn + 1)
+      return { question, turn }
+    })
+    .sort((left, right) => left.turn - right.turn)
+    .map((item) => item.question)
+}
+
 // Takes questions evenly from each difficulty level, then orders them from easy to hard.
+// The levels are visited in random order so that no level always gets the leftover questions.
 function pickByDifficulty(pool: Question[], count: number): Question[] {
-  const levels = [1, 2, 3].map((level) => shuffle(pool.filter((question) => question.difficulty === level)))
+  const levels = shuffle([1, 2, 3, 4, 5]).map((level) => spreadSkills(pool.filter((question) => question.difficulty === level)))
   const picked: Question[] = []
 
   while (picked.length < count && levels.some((level) => level.length > 0)) {
@@ -31,9 +48,12 @@ export function selectQuestions(
   allQuestions: Question[],
   category: Category | 'mixed',
   count: number,
+  range: DifficultyRange = allDifficulties,
 ): Question[] {
+  const inRange = allQuestions.filter((question) => question.difficulty >= range.min && question.difficulty <= range.max)
+
   if (category !== 'mixed') {
-    return pickByDifficulty(allQuestions.filter((question) => question.category === category), count)
+    return pickByDifficulty(inRange.filter((question) => question.category === category), count)
   }
 
   const categories: Category[] = ['verbal', 'math', 'spatial']
@@ -41,7 +61,7 @@ export function selectQuestions(
   const remainder = count % categories.length
   const selected = categories.flatMap((item, categoryIndex) =>
     pickByDifficulty(
-      allQuestions.filter((question) => question.category === item),
+      inRange.filter((question) => question.category === item),
       baseCount + (categoryIndex < remainder ? 1 : 0),
     ),
   )

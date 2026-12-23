@@ -1,7 +1,6 @@
 import {
   chiralKinds,
   composeOrientation,
-  describeGlyph,
   fillName,
   fills,
   glyphKey,
@@ -15,75 +14,15 @@ import {
   withOrientation,
 } from './spatialGlyphs'
 import type { Orientation, OrientedGlyph, PlainGlyph } from './spatialGlyphs'
+import { advancedSpatialSpecs } from './advancedSpatialGenerator'
+import { assemble, int, pick, seededRandom, shuffle, visual, type Builder, type Spec } from './spatialKit'
 import { verifySpatialQuestion } from './spatialSolver'
-import type { Difficulty, Question, SpatialFill, SpatialGlyph, SpatialTask, SpatialVisualSpec } from './types'
+import type { Question, SpatialFill, SpatialGlyph } from './types'
 
-type Random = () => number
 type Level = 1 | 2 | 3
-type Builder = (random: Random, id: string, index: number) => Question
-
-function seededRandom(seed: number): Random {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let value = Math.imul(state ^ (state >>> 15), state | 1)
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function shuffle<T>(items: readonly T[], random: Random): T[] {
-  const result = [...items]
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(random() * (index + 1))
-    ;[result[index], result[target]] = [result[target], result[index]]
-  }
-  return result
-}
-
-function int(random: Random, limit: number): number {
-  return Math.floor(random() * limit)
-}
-
-function pick<T>(items: readonly T[], random: Random): T {
-  return items[int(random, items.length)]
-}
-
-function visual(cells: SpatialGlyph[], layout: SpatialVisualSpec['layout']): SpatialVisualSpec {
-  return { layout, cells, label: cells.map(describeGlyph).join(', ') }
-}
 
 function turned(kind: OrientedGlyph['kind'], fill: SpatialFill, orientation: Orientation): OrientedGlyph {
   return withOrientation({ kind, fill, rotation: 0 }, orientation)
-}
-
-type Parts = {
-  id: string
-  skill: string
-  difficulty: Difficulty
-  prompt: string
-  question?: SpatialVisualSpec
-  task?: SpatialTask
-  correct: SpatialGlyph
-  wrong: SpatialGlyph[]
-  explanation: string
-}
-
-function assemble(parts: Parts, random: Random): Question {
-  const choices = shuffle([parts.correct, ...parts.wrong], random)
-  return {
-    id: parts.id,
-    category: 'spatial',
-    skill: parts.skill,
-    difficulty: parts.difficulty,
-    prompt: parts.prompt,
-    ...(parts.question ? { visual: parts.question } : {}),
-    options: choices.map(describeGlyph),
-    optionVisuals: choices.map((choice) => visual([choice], 'sequence')),
-    correctIndex: choices.findIndex((choice) => glyphKey(choice) === glyphKey(parts.correct)),
-    explanation: parts.explanation,
-    ...(parts.task ? { spatialTask: parts.task } : {}),
-  }
 }
 
 // All glyphs that differ from `correct` in exactly one attribute.
@@ -102,17 +41,13 @@ function turnPhrase(quarterTurns: number): string {
 }
 
 // Orthogonal 3x3 Latin squares: every row and column holds each shape once and each fill once.
-function buildMatrix(level: Level): Builder {
+function buildMatrix(): Builder {
   return (random, id) => {
-    const oriented = level === 3
-    const kinds = shuffle(oriented ? orientedKinds : plainKinds, random).slice(0, 3)
+    const kinds = shuffle(plainKinds, random).slice(0, 3)
     const fillCycle = shuffle(fills, random)
-    const constantFill = pick(fills, random)
-    const turnsByLine = shuffle(rotations, random).slice(0, 3)
     const mirror = random() < 0.5
     const transpose = random() < 0.5
-    const byColumn = random() < 0.5
-    const grid: SpatialGlyph[] = []
+    const grid: PlainGlyph[] = []
 
     for (let row = 0; row < 3; row += 1) {
       for (let column = 0; column < 3; column += 1) {
@@ -121,43 +56,23 @@ function buildMatrix(level: Level): Builder {
         if (transpose) {
           ;[r, c] = [c, r]
         }
-        const kind = kinds[mod(c - r, 3)]
-        const fill = level === 1 ? constantFill : fillCycle[(c + r) % 3]
-        grid.push(oriented
-          ? { kind: kind as OrientedGlyph['kind'], fill, rotation: turnsByLine[byColumn ? column : row] }
-          : { kind: kind as PlainGlyph['kind'], fill })
+        grid.push({ kind: kinds[mod(c - r, 3)], fill: fillCycle[(c + r) % 3] })
       }
     }
 
     const correct = grid[8]
-    let wrong: SpatialGlyph[]
-    if (isOriented(correct)) {
-      wrong = singleVariants(correct)
-    } else {
-      const everyCombination = plainKinds.flatMap((kind) => fills.map((fill): SpatialGlyph => ({ kind, fill })))
-      wrong = shuffle(everyCombination.filter((glyph) => glyphKey(glyph) !== glyphKey(correct)), random).slice(0, 7)
-    }
-
-    const kindName = kindNames[correct.kind as keyof typeof kindNames]
-    const rules = [`בכל שורה ובכל עמודה כל צורה מופיעה פעם אחת בדיוק. בשורה השלישית (וגם בעמודה השלישית) עדיין לא הופיעה הצורה "${kindName}".`]
-    if (level === 1) {
-      rules.push(`המילוי זהה בכל הלוח: ${fillName((correct as PlainGlyph).fill)}.`)
-    } else {
-      rules.push(`גם כל סוג מילוי מופיע פעם אחת בכל שורה ועמודה, ובשורה השלישית עדיין לא הופיע המילוי "${fillName((correct as PlainGlyph).fill)}".`)
-    }
-    if (isOriented(correct)) {
-      rules.push(`הכיוון קבוע בכל ${byColumn ? 'עמודה' : 'שורה'}, ובשורה/עמודה האחרונה הוא ${correct.rotation} מעלות עם כיוון השעון.`)
-    }
+    const everyCombination = plainKinds.flatMap((kind) => fills.map((fill): SpatialGlyph => ({ kind, fill })))
+    const wrong = shuffle(everyCombination.filter((glyph) => glyphKey(glyph) !== glyphKey(correct)), random).slice(0, 7)
 
     return assemble({
       id,
-      skill: `מטריצה: ${levelNames[level]}`,
-      difficulty: level,
+      skill: `מטריצה: ${levelNames[2]}`,
+      difficulty: 2,
       prompt: 'בחרו את הצורה המשלימה את המטריצה במקום סימן השאלה.',
       question: visual([...grid.slice(0, 8), { kind: 'missing' }], 'grid'),
       correct,
       wrong,
-      explanation: rules.join(' '),
+      explanation: `בכל שורה ובכל עמודה כל צורה וכל מילוי מופיעים פעם אחת בדיוק. בשורה השלישית עדיין לא הופיעו הצורה "${kindNames[correct.kind]}" והמילוי "${fillName(correct.fill)}".`,
     }, random)
   }
 }
@@ -203,34 +118,28 @@ function buildMovingDot(growing: boolean): Builder {
   }
 }
 
-// Level = how many attributes (turn, fill, shape) change from step to step.
-function buildSequence(level: Level): Builder {
+// Level = how many attributes (turn, fill) change from step to step. The shape stays the
+// same, because turns cannot be compared between different shapes.
+function buildSequence(level: 1 | 2): Builder {
   return (random, id) => {
     const startTurns = int(random, 4)
     const turnStep = pick([1, 2, 3], random)
-    const constantKind = pick(orientedKinds, random)
+    const kind = pick(orientedKinds, random)
     const constantFill = pick(fills, random)
     const fillCycle = shuffle(fills, random)
-    const kindCycle = shuffle(orientedKinds, random)
     const fillAlternates = random() < 0.5
-    const kindAlternates = random() < 0.5
 
     const glyphAt = (index: number): OrientedGlyph => ({
-      kind: level < 3 ? constantKind : kindAlternates ? kindCycle[index % 2] : kindCycle[index % 3],
+      kind,
       fill: level < 2 ? constantFill : fillAlternates ? fillCycle[index % 2] : fillCycle[index % 3],
       rotation: rotations[mod(startTurns + index * turnStep, 4)],
     })
 
     const sentences = [`בכל צעד הצורה ${turnPhrase(turnStep)}.`]
-    if (level >= 2) {
+    if (level === 2) {
       sentences.push(fillAlternates
         ? `המילוי מתחלף בין ${fillName(fillCycle[0])} לבין ${fillName(fillCycle[1])}.`
         : `המילוי חוזר בסדר קבוע של שלושה: ${fillCycle.map((fill) => fillName(fill)).join(', ')}.`)
-    }
-    if (level === 3) {
-      sentences.push(kindAlternates
-        ? `סוג הצורה מתחלף בין ${kindNames[kindCycle[0]]} לבין ${kindNames[kindCycle[1]]}.`
-        : `סוג הצורה חוזר בסדר קבוע של שלושה: ${kindCycle.map((kind) => kindNames[kind]).join(', ')}.`)
     }
 
     return assemble({
@@ -260,11 +169,12 @@ function hasOutlierPattern(values: readonly unknown[]): boolean {
 }
 
 // Level = how many attributes vary between the five shapes; only one of them is the shared rule.
-function buildOdd(level: Level): Builder {
+// Direction is never the rule when the shapes differ, so at level 3 it is only a distraction.
+function buildOdd(level: 2 | 3): Builder {
   return (random, id) => {
     const oriented = level === 3
     const inPlay: OddAttribute[] = (['kind', 'fill', 'rotation'] as const).slice(0, level)
-    const rule = pick(inPlay, random)
+    const rule = pick<OddAttribute>(['kind', 'fill'], random)
     const oddIndex = int(random, 5)
     const domains: Record<OddAttribute, readonly (string | number)[]> = {
       kind: oriented ? orientedKinds : plainKinds,
@@ -298,7 +208,7 @@ function buildOdd(level: Level): Builder {
       id,
       skill: `צורה שונה: ${levelNames[level]}`,
       difficulty: level,
-      prompt: 'ארבע מהצורות חולקות תכונה משותפת (סוג הצורה, המילוי או הכיוון), וצורה אחת שונה מהן באותה תכונה. איזו צורה שונה?',
+      prompt: 'ארבע מהצורות חולקות תכונה משותפת (סוג הצורה או המילוי), וצורה אחת שונה מהן באותה תכונה. איזו צורה שונה?',
       task: 'odd',
       correct: glyphs[oddIndex],
       wrong: glyphs.filter((_, index) => index !== oddIndex),
@@ -360,10 +270,11 @@ function buildTransform(level: Level): Builder {
 
 type Change = 'kind' | 'fill' | 'turn' | 'flip'
 
-const changeSets: Record<Level, Change[][]> = {
-  1: [['kind'], ['fill'], ['turn'], ['flip']],
-  2: [['kind', 'fill'], ['turn', 'fill'], ['flip', 'fill'], ['turn', 'kind'], ['flip', 'kind']],
-  3: [['turn', 'fill', 'kind'], ['flip', 'fill', 'kind']],
+// A shape never changes kind together with its direction: turns and flips
+// cannot be compared between different shapes.
+const changeSets: Record<1 | 2, Change[][]> = {
+  1: [['turn'], ['flip']],
+  2: [['kind', 'fill'], ['turn', 'fill'], ['flip', 'fill']],
 }
 
 function differences(first: SpatialGlyph, second: SpatialGlyph): number {
@@ -380,13 +291,13 @@ function differences(first: SpatialGlyph, second: SpatialGlyph): number {
 }
 
 // Level = how many attributes change from the first shape to the second (kind, fill, turn or flip).
-function buildAnalogy(level: Level): Builder {
+function buildAnalogy(level: 1 | 2): Builder {
   return (random, id) => {
     const changes = pick(changeSets[level], random)
     const has = (change: Change) => changes.includes(change)
     const orientationChange = has('turn') || has('flip')
-    const oriented = orientationChange || (level < 3 && random() < 0.5)
-    const kindPool = oriented ? (orientationChange && (has('flip') || has('kind')) ? chiralKinds : orientedKinds) : plainKinds
+    const oriented = orientationChange || random() < 0.5
+    const kindPool = oriented ? (has('flip') ? chiralKinds : orientedKinds) : plainKinds
 
     const kindA = pick(kindPool, random)
     const kindB = pick(kindPool.filter((kind) => kind !== kindA), random)
@@ -483,26 +394,20 @@ function buildAnalogy(level: Level): Builder {
   }
 }
 
-type Spec = { family: string; level: Level; count: number; build: Builder }
-
 const specs: Spec[] = [
-  { family: 'latin', level: 1, count: 4, build: buildMatrix(1) },
-  { family: 'latin', level: 2, count: 5, build: buildMatrix(2) },
-  { family: 'latin', level: 3, count: 5, build: buildMatrix(3) },
-  { family: 'dot', level: 1, count: 6, build: buildMovingDot(false) },
-  { family: 'dot', level: 2, count: 6, build: buildMovingDot(true) },
-  { family: 'turn', level: 1, count: 5, build: buildSequence(1) },
-  { family: 'turn', level: 2, count: 5, build: buildSequence(2) },
-  { family: 'turn', level: 3, count: 5, build: buildSequence(3) },
-  { family: 'odd', level: 1, count: 5, build: buildOdd(1) },
-  { family: 'odd', level: 2, count: 5, build: buildOdd(2) },
-  { family: 'odd', level: 3, count: 5, build: buildOdd(3) },
-  { family: 'flip', level: 1, count: 6, build: buildTransform(1) },
-  { family: 'flip', level: 2, count: 6, build: buildTransform(2) },
-  { family: 'flip', level: 3, count: 6, build: buildTransform(3) },
-  { family: 'analogy', level: 1, count: 6, build: buildAnalogy(1) },
-  { family: 'analogy', level: 2, count: 6, build: buildAnalogy(2) },
-  { family: 'analogy', level: 3, count: 6, build: buildAnalogy(3) },
+  { family: 'latin', difficulty: 2, count: 8, build: buildMatrix() },
+  { family: 'dot', difficulty: 1, count: 6, build: buildMovingDot(false) },
+  { family: 'dot', difficulty: 3, count: 6, build: buildMovingDot(true) },
+  { family: 'turn', difficulty: 1, count: 5, build: buildSequence(1) },
+  { family: 'turn', difficulty: 2, count: 5, build: buildSequence(2) },
+  { family: 'odd', difficulty: 1, count: 5, build: buildOdd(2) },
+  { family: 'odd', difficulty: 2, count: 5, build: buildOdd(3) },
+  { family: 'flip', difficulty: 1, count: 6, build: buildTransform(1) },
+  { family: 'flip', difficulty: 2, count: 6, build: buildTransform(2) },
+  { family: 'flip', difficulty: 3, count: 6, build: buildTransform(3) },
+  { family: 'analogy', difficulty: 1, count: 6, build: buildAnalogy(1) },
+  { family: 'analogy', difficulty: 2, count: 8, build: buildAnalogy(2) },
+  ...advancedSpatialSpecs,
 ]
 
 // Every question is re-solved by an independent solver; anything ambiguous is dropped.
@@ -517,9 +422,11 @@ export function generateSpatialQuestions(): Question[] {
     for (let attempt = 0; produced < spec.count && attempt < 5000; attempt += 1) {
       const random = seededRandom(specIndex * 1_000_003 + attempt * 7919 + 17)
       const number = (perFamily[spec.family] ?? 0) + 1
-      const id = `sp-${spec.family}-${String(number).padStart(2, '0')}`
-      const question = spec.build(random, id, produced)
-      const signature = JSON.stringify([spec.family, question.visual?.cells, question.optionVisuals?.map((option) => option.cells)])
+      const id = `sp2-${spec.family}-${String(number).padStart(2, '0')}`
+      const question = { ...spec.build(random, id, produced), difficulty: spec.difficulty }
+      // Options are compared regardless of their order. An unfolding question is fully set by its visual.
+      const choices = question.spatialTask === 'unfold' ? [] : question.optionVisuals?.map((option) => JSON.stringify(option.cells)).sort()
+      const signature = JSON.stringify([spec.family, question.visual?.cells, choices])
 
       if (seen.has(signature) || verifySpatialQuestion(question).length > 0) {
         continue
@@ -528,6 +435,10 @@ export function generateSpatialQuestions(): Question[] {
       perFamily[spec.family] = number
       bank.push(question)
       produced += 1
+    }
+
+    if (produced < spec.count) {
+      throw new Error(`Spatial family ${spec.family} produced ${produced}/${spec.count} questions`)
     }
   })
 

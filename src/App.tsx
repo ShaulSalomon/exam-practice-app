@@ -14,11 +14,12 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react'
+import { isolateMath } from './domain/bidi'
 import { categoryLabels, questions } from './domain/questions'
 import { completeAttempt, getPercentage, getWeakestCategory } from './domain/scoring'
-import { selectQuestions } from './domain/selection'
+import { allDifficulties, selectQuestions } from './domain/selection'
 import { SpatialVisual } from './components/SpatialVisual'
-import type { Attempt, Category, CompletedAttempt, Question } from './domain/types'
+import type { Attempt, Category, CompletedAttempt, Difficulty, DifficultyRange } from './domain/types'
 import {
   clearProgress,
   getActiveAttempt,
@@ -32,6 +33,29 @@ type Screen = 'home' | 'setup' | 'attempt' | 'result' | 'progress'
 type Theme = 'light' | 'dark'
 
 const THEME_STORAGE_KEY = 'gaononi-theme'
+const RANGE_STORAGE_KEY = 'gaononi-difficulty'
+
+const difficultyNames: Record<Difficulty, string> = {
+  1: 'בסיסית',
+  2: 'בינונית',
+  3: 'מאתגרת',
+  4: 'מתקדמת',
+  5: 'אלופים',
+}
+const difficulties = Object.keys(difficultyNames).map(Number) as Difficulty[]
+
+function getInitialRange(): DifficultyRange {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RANGE_STORAGE_KEY) ?? 'null') as DifficultyRange | null
+    if (saved && difficulties.includes(saved.min) && difficulties.includes(saved.max) && saved.min <= saved.max) {
+      return saved
+    }
+  } catch {
+    // An unreadable value falls back to all levels.
+  }
+
+  return allDifficulties
+}
 
 function getInitialTheme(): Theme {
   const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
@@ -48,8 +72,8 @@ function formatTime(totalSeconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
-function createAttempt(mode: 'practice' | 'exam', category: Category | 'mixed'): Attempt {
-  const selected = selectQuestions(questions, category, mode === 'exam' ? 20 : 10)
+function createAttempt(mode: 'practice' | 'exam', category: Category | 'mixed', range: DifficultyRange): Attempt {
+  const selected = selectQuestions(questions, category, mode === 'exam' ? 20 : 10, range)
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     mode,
@@ -73,7 +97,12 @@ function App() {
   const [result, setResult] = useState<CompletedAttempt | null>(() => getCompletedAttempts()[0] ?? null)
   const [now, setNow] = useState(0)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
+  const [range, setRange] = useState<DifficultyRange>(getInitialRange)
   const questionMap = useMemo(() => new Map(questions.map((question) => [question.id, question])), [])
+
+  useEffect(() => {
+    localStorage.setItem(RANGE_STORAGE_KEY, JSON.stringify(range))
+  }, [range])
 
   const remainingSeconds = activeAttempt?.durationSeconds
     ? Math.max(0, activeAttempt.durationSeconds - Math.floor(((now || activeAttempt.startedAt) - activeAttempt.startedAt) / 1000))
@@ -115,7 +144,7 @@ function App() {
   }, [activeAttempt, finishCurrentAttempt, screen])
 
   function startAttempt(mode: 'practice' | 'exam', category: Category | 'mixed') {
-    const attempt = createAttempt(mode, category)
+    const attempt = createAttempt(mode, category, range)
     saveActiveAttempt(attempt)
     setActiveAttempt(attempt)
     setNow(attempt.startedAt)
@@ -171,6 +200,36 @@ function App() {
     )
   }
 
+  function renderRangePicker() {
+    const pickers = [
+      { label: 'מרמה', key: 'min' },
+      { label: 'עד רמה', key: 'max' },
+    ] as const
+
+    return (
+      <fieldset className="range-picker">
+        <legend>רמת קושי</legend>
+        {pickers.map(({ label, key }) => (
+          <label key={key}>
+            <span>{label}</span>
+            <select
+              value={range[key]}
+              onChange={(event) => {
+                const level = Number(event.target.value) as Difficulty
+                // Moving one end past the other drags the other one with it.
+                setRange(key === 'min'
+                  ? { min: level, max: level > range.max ? level : range.max }
+                  : { min: level < range.min ? level : range.min, max: level })
+              }}
+            >
+              {difficulties.map((level) => <option key={level} value={level}>{level} - {difficultyNames[level]}</option>)}
+            </select>
+          </label>
+        ))}
+      </fieldset>
+    )
+  }
+
   function renderHome() {
     return (
       <>
@@ -189,6 +248,7 @@ function App() {
           </button>
         )}
 
+        {renderRangePicker()}
         <section className="dashboard" aria-label="אפשרויות תרגול">
           <button className="action-card primary-action" type="button" onClick={() => startAttempt('exam', 'mixed')}>
             <span className="action-icon"><Clock3 aria-hidden="true" /></span>
@@ -226,13 +286,14 @@ function App() {
           <h2>באיזה תחום נתרגל?</h2>
           <p>10 שאלות מקוריות, ללא טיימר, עם הסבר מלא בסיום.</p>
         </section>
+        {renderRangePicker()}
         <div className="category-list">
           {(Object.keys(categoryLabels) as Category[]).map((category) => {
             const Icon = categoryIcons[category]
             return (
               <button className="category-button" type="button" key={category} onClick={() => startAttempt('practice', category)}>
                 <span className="action-icon"><Icon aria-hidden="true" /></span>
-                <span><strong>{categoryLabels[category]}</strong><small>10 שאלות ברמות קושי שונות</small></span>
+                <span><strong>{categoryLabels[category]}</strong><small>{range.min === range.max ? `10 שאלות ברמה ${range.min}` : `10 שאלות ברמות ${range.min} עד ${range.max}`}</small></span>
                 <ChevronLeft aria-hidden="true" />
               </button>
             )
@@ -268,14 +329,14 @@ function App() {
           <span style={{ width: `${((activeAttempt.currentIndex + 1) / activeAttempt.questionIds.length) * 100}%` }} />
         </div>
         <section className="question-panel">
-          <div className="question-meta"><span>שאלה {activeAttempt.currentIndex + 1} מתוך {activeAttempt.questionIds.length}</span><span>{categoryLabels[question.category]}</span></div>
-          <h2>{question.prompt}</h2>
+          <div className="question-meta"><span>שאלה {activeAttempt.currentIndex + 1} מתוך {activeAttempt.questionIds.length}</span><span>{categoryLabels[question.category]} · רמה {question.difficulty}</span></div>
+          <h2>{isolateMath(question.prompt)}</h2>
           {question.visual && <SpatialVisual spec={question.visual} />}
           <div className={`answers ${question.optionVisuals ? 'visual-answers' : ''}`} role="radiogroup" aria-label="תשובות אפשריות">
             {question.options.map((option, answerIndex) => (
               <button className={`answer-button ${selectedAnswer === answerIndex ? 'selected' : ''}`} type="button" role="radio" aria-checked={selectedAnswer === answerIndex} aria-label={`תשובה ${question.optionVisuals ? answerIndex + 1 : 'אבגד'[answerIndex]}: ${option}`} key={`${question.id}-${answerIndex}`} onClick={() => updateActiveAttempt({ answers: { ...activeAttempt.answers, [question.id]: answerIndex } })}>
                 <span className="answer-letter">{question.optionVisuals ? answerIndex + 1 : 'אבגד'[answerIndex]}</span>
-                {question.optionVisuals ? <SpatialVisual spec={question.optionVisuals[answerIndex]} compact /> : <span>{option}</span>}
+                {question.optionVisuals ? <SpatialVisual spec={question.optionVisuals[answerIndex]} compact /> : <span>{isolateMath(option)}</span>}
                 {selectedAnswer === answerIndex && <Check className="answer-check" aria-hidden="true" />}
               </button>
             ))}
@@ -311,15 +372,22 @@ function App() {
         <section className="review-section">
           <h3>סקירת התשובות</h3>
           {result.questionIds.map((questionId, questionIndex) => {
-            const question = questionMap.get(questionId) as Question
+            const question = questionMap.get(questionId)
             const answer = result.answers[questionId]
+            if (!question) {
+              return (
+                <article className="review-item removed" key={questionId}>
+                  <div className="review-title"><strong>{questionIndex + 1}. השאלה הוסרה מהמאגר</strong></div>
+                </article>
+              )
+            }
             const isCorrect = answer === question.correctIndex
             return (
               <article className={`review-item ${isCorrect ? 'correct' : 'incorrect'}`} key={questionId}>
-                <div className="review-title"><strong>{questionIndex + 1}. {question.prompt}</strong><span>{isCorrect ? 'נכון' : answer === undefined ? 'לא נענתה' : 'לתיקון'}</span></div>
+                <div className="review-title"><strong>{questionIndex + 1}. {isolateMath(question.prompt)}</strong><span>{isCorrect ? 'נכון' : answer === undefined ? 'לא נענתה' : 'לתיקון'}</span></div>
                 {question.visual && <SpatialVisual spec={question.visual} compact />}
-                <div className="review-answer"><b>התשובה:</b> {question.optionVisuals ? <SpatialVisual spec={question.optionVisuals[question.correctIndex]} compact /> : <span>{question.options[question.correctIndex]}</span>}</div>
-                <p>{question.explanation}</p>
+                <div className="review-answer"><b>התשובה:</b> {question.optionVisuals ? <SpatialVisual spec={question.optionVisuals[question.correctIndex]} compact /> : <span>{isolateMath(question.options[question.correctIndex])}</span>}</div>
+                <p>{isolateMath(question.explanation)}</p>
               </article>
             )
           })}

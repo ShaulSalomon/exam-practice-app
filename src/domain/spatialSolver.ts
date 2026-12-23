@@ -3,6 +3,8 @@ import {
   glyphKey,
   isOriented,
   isPlain,
+  lineDotCount,
+  lineSegmentCount,
   mod,
   normalizeOrientation,
   orientationOf,
@@ -12,7 +14,7 @@ import {
   withOrientation,
 } from './spatialGlyphs'
 import type { Orientation, OrientedGlyph, PlainGlyph } from './spatialGlyphs'
-import type { Question, SpatialFill, SpatialGlyph, SpatialOrientedKind, SpatialPlainKind } from './types'
+import type { CubeSymbol, Question, SpatialFill, SpatialGlyph, SpatialOrientedKind, SpatialPlainKind } from './types'
 
 // The solver is intentionally independent from the generator: it only sees the
 // rendered glyphs (plus the stated task) and must reach the same single answer by itself.
@@ -20,6 +22,14 @@ import type { Question, SpatialFill, SpatialGlyph, SpatialOrientedKind, SpatialP
 const fillOrder: SpatialFill[] = ['white', 'striped', 'black']
 
 type Solution = { glyph: SpatialGlyph } | { error: string }
+
+const directionError = 'אין משמעות להשוואת כיוון בין צורות שונות'
+
+// Each kind has an arbitrary "zero" direction, so directions of different kinds are not comparable.
+function mixesDirections(glyphs: OrientedGlyph[], evenIfEqual = false): boolean {
+  return new Set(glyphs.map((glyph) => glyph.kind)).size > 1
+    && (evenIfEqual || new Set(glyphs.map((glyph) => glyph.rotation)).size > 1)
+}
 
 // Every simple rule that explains the visible values must predict the same next value.
 export function predictCyclic(values: number[], modulus: number): number[] {
@@ -104,7 +114,41 @@ function matrixPredictions(values: (string | null)[]): string[] {
   return [...predictions]
 }
 
+function solveLines(cells: SpatialGlyph[]): Solution {
+  const known = cells.slice(0, 8)
+  if (!known.every((cell) => cell.kind === 'lines')) {
+    return { error: 'תאי המטריצה אינם מאותה משפחה' }
+  }
+  const layer = (read: (cell: Extract<SpatialGlyph, { kind: 'lines' }>) => number[], size: number): number[] | null => {
+    const masks = (known as Extract<SpatialGlyph, { kind: 'lines' }>[]).map((cell) => read(cell).reduce((mask, item) => mask | (1 << item), 0))
+    const rules = [
+      (a: number, b: number) => a | b,
+      (a: number, b: number) => a & b,
+      (a: number, b: number) => a ^ b,
+      (a: number, b: number) => a & ~b,
+      (a: number, b: number) => b & ~a,
+    ]
+    const predictions = new Set(rules
+      .filter((rule) => rule(masks[0], masks[1]) === masks[2] && rule(masks[3], masks[4]) === masks[5])
+      .map((rule) => rule(masks[6], masks[7])))
+    if (predictions.size !== 1) {
+      return null
+    }
+    const [mask] = predictions
+    return Array.from({ length: size }, (_, item) => item).filter((item) => mask & (1 << item))
+  }
+
+  const segments = layer((cell) => cell.segments, lineSegmentCount)
+  const dots = layer((cell) => cell.dots, lineDotCount)
+  return segments && dots
+    ? { glyph: { kind: 'lines', segments, dots } }
+    : { error: 'אין חוק יחיד שמסביר את הקווים או הנקודות' }
+}
+
 function solveMatrix(cells: SpatialGlyph[]): Solution {
+  if (cells[0].kind === 'lines') {
+    return solveLines(cells)
+  }
   const known = cells.slice(0, 8)
   const plain = known.every(isPlain)
   const oriented = known.every(isOriented)
@@ -131,6 +175,9 @@ function solveMatrix(cells: SpatialGlyph[]): Solution {
   if (rotation === null) {
     return { error: 'אין חוק יחיד שמסביר את הכיוון במטריצה' }
   }
+  if (mixesDirections(known as OrientedGlyph[])) {
+    return { error: directionError }
+  }
   return {
     glyph: {
       kind: kind as SpatialOrientedKind,
@@ -156,6 +203,9 @@ function solveSequence(visible: SpatialGlyph[]): Solution {
     const turning = visible as OrientedGlyph[]
     if (turning.some((cell) => cell.mirror)) {
       return { error: 'שיקוף אינו נתמך בסדרה' }
+    }
+    if (mixesDirections(turning)) {
+      return { error: directionError }
     }
     const kind = uniquePrediction(turning.map((cell) => orientedKinds.indexOf(cell.kind)), 3, 'סוג הצורה')
     const rotation = uniquePrediction(turning.map((cell) => rotations.indexOf(cell.rotation)), 4, 'הסיבוב')
@@ -219,15 +269,12 @@ function solveAnalogy(first: SpatialGlyph, second: SpatialGlyph, third: SpatialG
 
   let resultOrientation = startC
   if (!sameOrientation(startA, startB)) {
-    if ((orientedA.kind === 'arrow') !== (orientedB.kind === 'arrow')) {
-      return { error: 'שינוי סוג מחץ לצורה אחרת יחד עם שינוי כיוון הוא עמום' }
+    if (orientedA.kind !== orientedB.kind) {
+      return { error: directionError }
     }
     const valid = simpleOrientationChanges.filter((change) => sameOrientation(composeOrientation(change, startA), startB))
     if (valid.length === 0) {
       return { error: 'הכיוון בין הצורה הראשונה לשנייה אינו סיבוב או שיקוף פשוט' }
-    }
-    if (valid.some((change) => change.mirror) && orientedC.kind === 'arrow' && resultKind !== 'arrow') {
-      return { error: 'שיקוף של חץ שהופך לצורה אחרת הוא עמום' }
     }
     const results = valid.map((change) => normalizeOrientation(resultKind, composeOrientation(change, startC)))
     if (results.some((result) => !sameOrientation(result, results[0]))) {
@@ -264,7 +311,7 @@ function verifyOdd(question: Question, glyphs: SpatialGlyph[]): string[] {
 
   const simple = glyphs as (PlainGlyph | OrientedGlyph)[]
   const readers: ((glyph: PlainGlyph | OrientedGlyph) => string)[] = [(glyph) => glyph.kind, (glyph) => glyph.fill]
-  if (oriented) {
+  if (oriented && !mixesDirections(glyphs as OrientedGlyph[], true)) {
     readers.push((glyph) => String((glyph as OrientedGlyph).rotation))
   }
 
@@ -292,6 +339,117 @@ function verifyTransform(question: Question, task: 'rotated' | 'mirrored', optio
     const mirrored = orientationOf(option).mirror
     return sameLook && (task === 'rotated' ? !mirrored : mirrored) ? [index] : []
   })
+  if (matches.length !== 1) {
+    return [`מספר התשובות הנכונות לפי הפותר הוא ${matches.length}`]
+  }
+  return matches[0] === question.correctIndex ? [] : ['התשובה המסומנת שונה מהתשובה שהפותר מצא']
+}
+
+// Folds every cell of the sheet forward and keeps the ones that end up under a punched hole.
+function solveUnfold(cells: SpatialGlyph[]): Solution {
+  const punched = cells[cells.length - 1]
+  if (!punched || punched.kind !== 'paper' || punched.folds.length === 0 || punched.holes.length === 0) {
+    return { error: 'חסר דף מקופל ומנוקב' }
+  }
+
+  const holes = Array.from({ length: 16 }, (_, cell) => cell).filter((cell) => {
+    let row = Math.floor(cell / 4)
+    let column = cell % 4
+    const rows = [0, 3]
+    const columns = [0, 3]
+    for (const fold of punched.folds) {
+      const sideways = fold === 'left' || fold === 'right'
+      const [low, high] = sideways ? columns : rows
+      const middle = (low + high + 1) / 2
+      const staysLow = fold === 'left' || fold === 'up'
+      let position = sideways ? column : row
+      if (staysLow === position >= middle) {
+        position = low + high - position
+      }
+      if (sideways) {
+        column = position
+      } else {
+        row = position
+      }
+      ;(sideways ? columns : rows).splice(0, 2, staysLow ? low : middle, staysLow ? middle - 1 : high)
+    }
+    return punched.holes.includes(row * 4 + column)
+  })
+
+  return { glyph: { kind: 'paper', folds: [], holes } }
+}
+
+type Vector = number[]
+type Face = { symbol: CubeSymbol; normal: Vector }
+
+const negate = (vector: Vector): Vector => vector.map((value) => -value)
+
+// Walks the net from one face to its neighbours, turning the face frame at every edge.
+function foldNet(cells: SpatialGlyph[]): Face[] | null {
+  const net = cells[0]
+  if (!net || net.kind !== 'net' || net.faces.length !== 6) {
+    return null
+  }
+  const faces: Face[] = []
+  const visited = new Set<string>()
+  const visit = (row: number, column: number, normal: Vector, right: Vector, down: Vector) => {
+    const face = net.faces.find((item) => item.row === row && item.column === column)
+    if (!face || visited.has(`${row},${column}`)) {
+      return
+    }
+    visited.add(`${row},${column}`)
+    faces.push({ symbol: face.symbol, normal })
+    visit(row, column + 1, right, negate(normal), down)
+    visit(row, column - 1, negate(right), normal, down)
+    visit(row + 1, column, down, right, negate(normal))
+    visit(row - 1, column, negate(down), right, normal)
+  }
+  visit(net.faces[0].row, net.faces[0].column, [0, 0, 1], [1, 0, 0], [0, -1, 0])
+
+  const distinct = new Set(faces.map((face) => face.normal.map((value) => value + 0).join()))
+  return faces.length === 6 && distinct.size === 6 ? faces : null
+}
+
+const dotProduct = (a: Vector, b: Vector): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+function fitsCube(faces: Face[], glyph: SpatialGlyph): boolean {
+  if (glyph.kind !== 'cube') {
+    return false
+  }
+  const [top, front, right] = [glyph.top, glyph.front, glyph.right].map((symbol) => faces.find((face) => face.symbol === symbol)?.normal)
+  if (!top || !front || !right) {
+    return false
+  }
+  // Top, front-left and right faces of a real corner form a right-handed frame: top x front = right.
+  const cross = [
+    top[1] * front[2] - top[2] * front[1],
+    top[2] * front[0] - top[0] * front[2],
+    top[0] * front[1] - top[1] * front[0],
+  ]
+  return dotProduct(top, front) === 0 && dotProduct(cross, right) === 1
+}
+
+function verifyCube(question: Question, task: 'opposite' | 'corner', optionGlyphs: SpatialGlyph[]): string[] {
+  const cells = question.visual?.cells ?? []
+  const faces = foldNet(cells)
+  if (!faces) {
+    return ['הפריסה אינה מתקפלת לקובייה']
+  }
+
+  let fits: (glyph: SpatialGlyph) => boolean
+  if (task === 'corner') {
+    fits = (glyph) => fitsCube(faces, glyph)
+  } else {
+    const target = cells[1]
+    const normal = faces.find((face) => target?.kind === 'symbol' && face.symbol === target.symbol)?.normal
+    if (!normal) {
+      return ['חסר הסמל שעליו שואלים']
+    }
+    fits = (glyph) => glyph.kind === 'symbol'
+      && dotProduct(faces.find((face) => face.symbol === glyph.symbol)?.normal ?? normal, normal) === -1
+  }
+
+  const matches = optionGlyphs.flatMap((glyph, index) => (fits(glyph) ? [index] : []))
   if (matches.length !== 1) {
     return [`מספר התשובות הנכונות לפי הפותר הוא ${matches.length}`]
   }
@@ -335,22 +493,29 @@ export function verifySpatialQuestion(question: Question): string[] {
   if (task === 'rotated' || task === 'mirrored') {
     return [...problems, ...verifyTransform(question, task, optionGlyphs)]
   }
-
-  const lastCell = visual.cells[visual.cells.length - 1]
-  const visible = visual.cells.slice(0, -1)
-  if (lastCell?.kind !== 'missing' || visible.some((cell) => cell.kind === 'missing')) {
-    return [...problems, 'התא החסר חייב להיות האחרון והיחיד']
+  if (task === 'opposite' || task === 'corner') {
+    return [...problems, ...verifyCube(question, task, optionGlyphs)]
   }
 
   let solution: Solution
-  if (visual.layout === 'grid' && visual.cells.length === 9) {
-    solution = solveMatrix(visual.cells)
-  } else if (visual.layout === 'analogy' && visible.length === 3) {
-    solution = solveAnalogy(visible[0], visible[1], visible[2])
-  } else if (visual.layout === 'sequence') {
-    solution = solveSequence(visible)
+  if (task === 'unfold') {
+    solution = solveUnfold(visual.cells)
   } else {
-    solution = { error: 'מבנה שאלה לא מוכר' }
+    const lastCell = visual.cells[visual.cells.length - 1]
+    const visible = visual.cells.slice(0, -1)
+    if (lastCell?.kind !== 'missing' || visible.some((cell) => cell.kind === 'missing')) {
+      return [...problems, 'התא החסר חייב להיות האחרון והיחיד']
+    }
+
+    if (visual.layout === 'grid' && visual.cells.length === 9) {
+      solution = solveMatrix(visual.cells)
+    } else if (visual.layout === 'analogy' && visible.length === 3) {
+      solution = solveAnalogy(visible[0], visible[1], visible[2])
+    } else if (visual.layout === 'sequence') {
+      solution = solveSequence(visible)
+    } else {
+      solution = { error: 'מבנה שאלה לא מוכר' }
+    }
   }
   if ('error' in solution) {
     return [...problems, solution.error]

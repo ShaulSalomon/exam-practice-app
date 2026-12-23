@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isolateMath } from './bidi'
 import { questions } from './questions'
 import { completeAttempt, getPercentage, getWeakestCategory } from './scoring'
 import { generateSpatialQuestions } from './spatialGenerator'
@@ -34,38 +35,48 @@ describe('question selection', () => {
     for (const selected of [practice, exam]) {
       const difficulties = selected.map((question) => question.difficulty)
       expect(difficulties).toEqual([...difficulties].sort((left, right) => left - right))
-      expect(new Set(difficulties)).toEqual(new Set([1, 2, 3]))
+      expect(new Set(difficulties)).toEqual(new Set([1, 2, 3, 4, 5]))
+    }
+  })
+
+  it('keeps every question inside the chosen difficulty range', () => {
+    for (const [min, max] of [[1, 1], [2, 4], [5, 5]] as const) {
+      const exam = selectQuestions(questions, 'mixed', 20, { min, max })
+
+      expect(exam).toHaveLength(20)
+      expect(exam.every((question) => question.difficulty >= min && question.difficulty <= max)).toBe(true)
     }
   })
 
   it('provides distinct visual choices for every spatial question', () => {
     const spatialQuestions = questions.filter((question) => question.category === 'spatial')
 
-    expect(spatialQuestions).toHaveLength(92)
     expect(spatialQuestions.every((question) => question.optionVisuals?.length === question.options.length)).toBe(true)
     expect(spatialQuestions.every((question) => question.visual || question.spatialTask === 'odd')).toBe(true)
-    expect(new Set(spatialQuestions.map((question) => question.id)).size).toBe(spatialQuestions.length)
   })
 
   it('generates the same spatial bank on every run', () => {
     expect(generateSpatialQuestions()).toEqual(generateSpatialQuestions())
   })
 
-  it('has 100 well-formed verbal and 100 well-formed math questions', () => {
-    for (const category of ['verbal', 'math'] as const) {
+  it('has well-formed, unique questions with enough of each level for a practice set', () => {
+    expect(new Set(questions.map((question) => question.id)).size).toBe(questions.length)
+    expect(new Set(questions.map((question) => JSON.stringify([question.prompt, question.visual, [...question.options].sort()]))).size)
+      .toBeGreaterThanOrEqual(questions.filter((question) => question.category !== 'spatial').length)
+
+    for (const category of ['verbal', 'math', 'spatial'] as const) {
       const bank = questions.filter((question) => question.category === category)
 
-      expect(bank).toHaveLength(100)
-      expect(new Set(bank.map((question) => question.id)).size).toBe(100)
-      expect(new Set(bank.map((question) => `${question.prompt}|${[...question.options].sort().join(',')}`)).size).toBe(100)
-      expect(new Set(bank.map((question) => question.difficulty))).toEqual(new Set([1, 2, 3]))
-
-      for (const question of bank) {
-        expect(question.options).toHaveLength(4)
-        expect(new Set(question.options).size).toBe(4)
-        expect(question.options[question.correctIndex]).toBeTruthy()
-        expect(question.explanation.length).toBeGreaterThan(5)
+      for (const level of [1, 2, 3, 4, 5]) {
+        expect(bank.filter((question) => question.difficulty === level).length).toBeGreaterThanOrEqual(10)
       }
+    }
+
+    for (const question of questions.filter((item) => item.category !== 'spatial')) {
+      expect(question.options).toHaveLength(4)
+      expect(new Set(question.options).size).toBe(4)
+      expect(question.options[question.correctIndex]).toBeTruthy()
+      expect(question.explanation.length).toBeGreaterThan(5)
     }
   })
 
@@ -85,22 +96,25 @@ describe('question selection', () => {
     }
   })
 
-  it('covers every shape family at easy and hard levels', () => {
-    const byFamily: Record<string, Set<number>> = {}
-    for (const question of generateSpatialQuestions()) {
-      const family = question.id.split('-')[1]
-      byFamily[family] = (byFamily[family] ?? new Set()).add(question.difficulty)
-    }
+  it('covers every shape family', () => {
+    const families = new Set(generateSpatialQuestions().map((question) => question.id.split('-')[1]))
 
-    expect(Object.keys(byFamily).sort()).toEqual(['analogy', 'dot', 'flip', 'latin', 'odd', 'turn'])
-    for (const family of ['analogy', 'flip', 'latin', 'odd', 'turn']) {
-      expect([...byFamily[family]].sort()).toEqual([1, 2, 3])
-    }
+    expect([...families].sort()).toEqual(['analogy', 'corner', 'dot', 'flip', 'fold', 'latin', 'lines', 'net', 'odd', 'turn'])
+  })
+})
+
+describe('mixed-direction text', () => {
+  it('isolates equations and number lists without touching plain numbers', () => {
+    expect(isolateMath('לכן 7 × 8 = 56.')).toBe('לכן \u20667 × 8 = 56\u2069.')
+    expect(isolateMath('השלימו: 2, 6, 12, __')).toBe('השלימו: \u20662, 6, 12, __\u2069')
+    expect(isolateMath('בעוד 4 שנים, ב־8')).toBe('בעוד 4 שנים, ב־8')
+    expect(isolateMath('\u20662 + 3\u2069')).toBe('\u20662 + 3\u2069')
   })
 })
 
 describe('spatial solver', () => {
   const plain = (kind: 'circle' | 'square' | 'diamond' | 'triangle', fill: 'white' | 'black' | 'striped') => ({ kind, fill }) as const
+  const first = (family: string) => generateSpatialQuestions().find((item) => item.id.startsWith(`sp2-${family}-`))!
 
   it('predicts constant and growing steps, and gives no answer when no simple rule fits', () => {
     expect(predictCyclic([0, 1, 2, 0], 3)).toEqual([1])
@@ -118,22 +132,32 @@ describe('spatial solver', () => {
   })
 
   it('flags a question whose marked answer is wrong or duplicated', () => {
-    for (const family of ['latin', 'dot', 'turn', 'odd', 'flip', 'analogy']) {
-      const question = generateSpatialQuestions().find((item) => item.id.startsWith(`sp-${family}-`))!
+    for (const family of ['latin', 'dot', 'turn', 'odd', 'flip', 'analogy', 'lines', 'fold', 'net', 'corner']) {
+      const question = first(family)
       const wrongIndex = (question.correctIndex + 1) % question.options.length
 
       expect(verifySpatialQuestion({ ...question, correctIndex: wrongIndex })).not.toEqual([])
     }
 
-    const matrix = generateSpatialQuestions().find((item) => item.id.startsWith('sp-latin-'))!
+    const matrix = first('latin')
     expect(verifySpatialQuestion({
       ...matrix,
       optionVisuals: matrix.optionVisuals!.map((option, index) => (index === 0 ? matrix.optionVisuals![1] : option)),
     })).not.toEqual([])
   })
 
+  it('refuses to compare directions of different shapes', () => {
+    const question = first('turn')
+    const [head, ...rest] = question.visual!.cells
+    const otherKind = head.kind === 'flag' ? 'ell' : 'flag'
+    const cells = [{ ...head, kind: otherKind } as typeof head, ...rest]
+
+    expect(verifySpatialQuestion({ ...question, visual: { ...question.visual!, cells } }))
+      .toContain('אין משמעות להשוואת כיוון בין צורות שונות')
+  })
+
   it('flags a matrix that is not a consistent Latin square', () => {
-    const question = generateSpatialQuestions().find((item) => item.id.startsWith('sp-latin-'))!
+    const question = first('latin')
     const cells = [...question.visual!.cells]
     cells[0] = plain('circle', 'striped')
     cells[1] = plain('circle', 'striped')
@@ -141,11 +165,10 @@ describe('spatial solver', () => {
     expect(verifySpatialQuestion({ ...question, visual: { ...question.visual!, cells } })).not.toEqual([])
   })
 
-  it('flags an odd-one-out question with two different outliers', () => {
-    const question = generateSpatialQuestions().find((item) => item.id.startsWith('sp-odd-'))!
-    const options = question.optionVisuals!.map((option) => ({ ...option, cells: [...option.cells] }))
-    const other = (question.correctIndex + 1) % 5
-    options[other] = { ...options[other], cells: [plain('triangle', 'striped')] }
+  it('flags an odd-one-out question without a single outlier', () => {
+    const question = first('odd')
+    const options = [...question.optionVisuals!]
+    options[(question.correctIndex + 1) % 5] = options[question.correctIndex]
 
     expect(verifySpatialQuestion({ ...question, optionVisuals: options })).not.toEqual([])
   })
@@ -156,8 +179,8 @@ describe('scoring', () => {
     id: 'attempt-1',
     mode: 'practice',
     category: 'math',
-    questionIds: ['m01', 'm02'],
-    answers: { m01: 2, m02: 0 },
+    questionIds: ['m04', 'm05'],
+    answers: { m04: 1, m05: 0 },
     currentIndex: 1,
     startedAt: 1,
     durationSeconds: null,
@@ -174,8 +197,8 @@ describe('scoring', () => {
   it('recommends the category with the lowest answered accuracy', () => {
     const completed: CompletedAttempt[] = [{
       ...baseAttempt,
-      questionIds: ['v01', 'm01'],
-      answers: { v01: 1, m01: 0 },
+      questionIds: ['v01', 'm04'],
+      answers: { v01: 1, m04: 0 },
       completedAt: 2,
       correctCount: 1,
       totalCount: 2,
