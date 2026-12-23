@@ -298,7 +298,7 @@ const speed = (rng: Rng): Draft => {
 
   if (rng() < 0.5) {
     return {
-      skill: 'בעיות',
+      skill: 'תנועה',
       difficulty: 1,
       prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה קילומטרים תעבור בתוך ${hours} שעות?`,
       correct: v * hours,
@@ -308,7 +308,7 @@ const speed = (rng: Rng): Draft => {
   }
 
   return {
-    skill: 'בעיות',
+    skill: 'תנועה',
     difficulty: 1,
     prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה שעות תימשך נסיעה של ${v * hours} ק״מ?`,
     correct: hours,
@@ -331,7 +331,7 @@ const speedTwoLegs = (rng: Rng): Draft | null => {
   const hoursText = (value: number) => (value === 1 ? 'שעה אחת' : value === 2 ? 'שעתיים' : 'שלוש שעות')
 
   return {
-    skill: 'בעיות',
+    skill: 'תנועה',
     difficulty: 3,
     prompt: `רוכב אופניים נסע ${hoursText(t1)} במהירות ${v1} קמ״ש, ולאחר מכן ${hoursText(t2)} במהירות ${v2} קמ״ש. כמה קילומטרים עבר בסך הכול?`,
     correct: total,
@@ -477,7 +477,7 @@ const work = (rng: Rng): Draft | null => {
   const answer = total / next
 
   return {
-    skill: 'בעיות',
+    skill: 'הספק',
     difficulty: 3,
     prompt: `${workers} פועלים בונים קיר ב${maqaf}${days} ימים. בכמה ימים יבנו את אותו קיר ${next} פועלים, אם כולם עובדים באותו קצב?`,
     correct: answer,

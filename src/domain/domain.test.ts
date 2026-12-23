@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isolateMath } from './bidi'
 import { questions } from './questions'
+import { filterByTypes, questionTypes, sanitizeDisabledTypes, typeOf } from './questionTypes'
 import { completeAttempt, getPercentage, getWeakestCategory } from './scoring'
 import { generateSpatialQuestions } from './spatialGenerator'
 import { composeOrientation } from './spatialGlyphs'
@@ -46,6 +47,29 @@ describe('question selection', () => {
       expect(exam).toHaveLength(20)
       expect(exam.every((question) => question.difficulty >= min && question.difficulty <= max)).toBe(true)
     }
+  })
+
+  it('assigns every question to a type, and leaves no type empty', () => {
+    expect(questions.filter((question) => !typeOf(question))).toEqual([])
+    expect(new Set(questions.map((question) => typeOf(question)!.id)).size).toBe(questionTypes.length)
+  })
+
+  it('selects only enabled types and fills an exam from the other categories', () => {
+    const disabled = new Set(questionTypes.filter((type) => type.category === 'spatial' && type.id !== 'matrix').map((type) => type.id))
+    const pool = filterByTypes(questions, disabled)
+    const exam = selectQuestions(pool, 'mixed', 20, { min: 2, max: 2 })
+    const spatial = exam.filter((question) => question.category === 'spatial')
+
+    expect(exam).toHaveLength(20)
+    expect(spatial.every((question) => typeOf(question)!.id === 'matrix')).toBe(true)
+    expect(selectQuestions(pool, 'mixed', 20, { min: 5, max: 5 })).toHaveLength(20)
+  })
+
+  it('never restores a setting that leaves a category without types', () => {
+    const verbal = questionTypes.filter((type) => type.category === 'verbal').map((type) => type.id)
+
+    expect(sanitizeDisabledTypes([...verbal, 'motion', 'unknown'])).toEqual(['motion'])
+    expect(sanitizeDisabledTypes('motion')).toEqual([])
   })
 
   it('provides distinct visual choices for every spatial question', () => {

@@ -254,6 +254,48 @@ footer {
   font-size: 1rem;
 }
 
+.type-picker {
+  margin: 0 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 14px 12px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.type-picker legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.type-picker label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.type-picker input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+
+.type-picker label span {
+  flex: 1;
+}
+
+.type-picker small {
+  color: var(--muted);
+}
+
+.type-picker p {
+  margin: 8px 0 0;
+  color: var(--danger-text);
+  font-size: 0.85rem;
+}
+
 .resume-banner {
   width: 100%;
   min-height: 72px;
@@ -814,6 +856,10 @@ footer {
 }
 
 @media (max-width: 440px) {
+  .status-chip {
+    display: none;
+  }
+
   .result-hero {
     align-items: flex-start;
   }

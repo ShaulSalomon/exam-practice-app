@@ -59,12 +59,19 @@ export function selectQuestions(
   const categories: Category[] = ['verbal', 'math', 'spatial']
   const baseCount = Math.floor(count / categories.length)
   const remainder = count % categories.length
-  const selected = categories.flatMap((item, categoryIndex) =>
-    pickByDifficulty(
-      inRange.filter((question) => question.category === item),
-      baseCount + (categoryIndex < remainder ? 1 : 0),
-    ),
-  )
+  const pools = categories.map((item) => inRange.filter((question) => question.category === item))
+  const shares = pools.map((pool, index) => Math.min(pool.length, baseCount + (index < remainder ? 1 : 0)))
+  let missing = count - shares.reduce((sum, share) => sum + share, 0)
+
+  // A category that runs short hands the rest of its share to the others.
+  for (let index = 0; missing > 0 && pools.some((pool, item) => shares[item] < pool.length); index = (index + 1) % pools.length) {
+    if (shares[index] < pools[index].length) {
+      shares[index] += 1
+      missing -= 1
+    }
+  }
+
+  const selected = pools.flatMap((pool, index) => pickByDifficulty(pool, shares[index]))
 
   return shuffle(selected).sort((left, right) => left.difficulty - right.difficulty)
 }

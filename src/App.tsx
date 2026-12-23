@@ -10,16 +10,18 @@ import {
   Home,
   Moon,
   RotateCcw,
+  Settings,
   Shapes,
   Sun,
   Trash2,
 } from 'lucide-react'
 import { isolateMath } from './domain/bidi'
 import { categoryLabels, questions } from './domain/questions'
+import { filterByTypes, questionTypes, sanitizeDisabledTypes, typeOf } from './domain/questionTypes'
 import { completeAttempt, getPercentage, getWeakestCategory } from './domain/scoring'
 import { allDifficulties, selectQuestions } from './domain/selection'
 import { SpatialVisual } from './components/SpatialVisual'
-import type { Attempt, Category, CompletedAttempt, Difficulty, DifficultyRange } from './domain/types'
+import type { Attempt, Category, CompletedAttempt, Difficulty, DifficultyRange, Question } from './domain/types'
 import {
   clearProgress,
   getActiveAttempt,
@@ -29,11 +31,13 @@ import {
 } from './storage/progressRepository'
 import './App.css'
 
-type Screen = 'home' | 'setup' | 'attempt' | 'result' | 'progress'
+type Screen = 'home' | 'setup' | 'attempt' | 'result' | 'progress' | 'settings'
 type Theme = 'light' | 'dark'
 
 const THEME_STORAGE_KEY = 'gaononi-theme'
 const RANGE_STORAGE_KEY = 'gaononi-difficulty'
+const TYPES_STORAGE_KEY = 'gaononi-disabled-types'
+const categories = Object.keys(categoryLabels) as Category[]
 
 const difficultyNames: Record<Difficulty, string> = {
   1: 'בסיסית',
@@ -57,6 +61,14 @@ function getInitialRange(): DifficultyRange {
   return allDifficulties
 }
 
+function getInitialDisabledTypes(): string[] {
+  try {
+    return sanitizeDisabledTypes(JSON.parse(localStorage.getItem(TYPES_STORAGE_KEY) ?? '[]'))
+  } catch {
+    return []
+  }
+}
+
 function getInitialTheme(): Theme {
   const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
   if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -72,8 +84,8 @@ function formatTime(totalSeconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
-function createAttempt(mode: 'practice' | 'exam', category: Category | 'mixed', range: DifficultyRange): Attempt {
-  const selected = selectQuestions(questions, category, mode === 'exam' ? 20 : 10, range)
+function createAttempt(mode: 'practice' | 'exam', category: Category | 'mixed', pool: Question[], range: DifficultyRange): Attempt {
+  const selected = selectQuestions(pool, category, mode === 'exam' ? 20 : 10, range)
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     mode,
@@ -82,7 +94,7 @@ function createAttempt(mode: 'practice' | 'exam', category: Category | 'mixed', 
     answers: {},
     currentIndex: 0,
     startedAt: Date.now(),
-    durationSeconds: mode === 'exam' ? 20 * 60 : null,
+    durationSeconds: mode === 'exam' ? selected.length * 60 : null,
     completedAt: null,
   }
 }
@@ -98,11 +110,20 @@ function App() {
   const [now, setNow] = useState(0)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [range, setRange] = useState<DifficultyRange>(getInitialRange)
+  const [disabledTypes, setDisabledTypes] = useState<string[]>(getInitialDisabledTypes)
   const questionMap = useMemo(() => new Map(questions.map((question) => [question.id, question])), [])
+  const enabledQuestions = useMemo(() => filterByTypes(questions, new Set(disabledTypes)), [disabledTypes])
+  const inRange = (question: Question) => question.difficulty >= range.min && question.difficulty <= range.max
+  const available = (category: Category | 'mixed') =>
+    enabledQuestions.filter((question) => inRange(question) && (category === 'mixed' || question.category === category)).length
 
   useEffect(() => {
     localStorage.setItem(RANGE_STORAGE_KEY, JSON.stringify(range))
   }, [range])
+
+  useEffect(() => {
+    localStorage.setItem(TYPES_STORAGE_KEY, JSON.stringify(disabledTypes))
+  }, [disabledTypes])
 
   const remainingSeconds = activeAttempt?.durationSeconds
     ? Math.max(0, activeAttempt.durationSeconds - Math.floor(((now || activeAttempt.startedAt) - activeAttempt.startedAt) / 1000))
@@ -144,7 +165,12 @@ function App() {
   }, [activeAttempt, finishCurrentAttempt, screen])
 
   function startAttempt(mode: 'practice' | 'exam', category: Category | 'mixed') {
-    const attempt = createAttempt(mode, category, range)
+    const attempt = createAttempt(mode, category, enabledQuestions, range)
+    if (attempt.questionIds.length === 0) {
+      setScreen('settings')
+      return
+    }
+
     saveActiveAttempt(attempt)
     setActiveAttempt(attempt)
     setNow(attempt.startedAt)
@@ -186,6 +212,9 @@ function App() {
         </button>
         <div className="header-actions">
           <span className="status-chip">תרגול עצמאי</span>
+          <button className="theme-toggle" type="button" onClick={() => setScreen('settings')} aria-label="הגדרות" title="הגדרות">
+            <Settings aria-hidden="true" />
+          </button>
           <button
             className="theme-toggle"
             type="button"
@@ -230,7 +259,54 @@ function App() {
     )
   }
 
+  function renderSettings() {
+    return (
+      <>
+        {renderHeader()}
+        <section className="page-heading">
+          <button className="back-button" type="button" onClick={goHome}><ChevronRight aria-hidden="true" /> חזרה</button>
+          <p className="eyebrow">הגדרות</p>
+          <h2>אילו שאלות לתרגל?</h2>
+          <p>הבחירה חלה על אימון ועל מבחן מלא. ליד כל סוג מוצג מספר השאלות ברמות שנבחרו.</p>
+        </section>
+        {renderRangePicker()}
+        {categories.map((category) => {
+          const types = questionTypes.filter((type) => type.category === category)
+          const enabledCount = types.filter((type) => !disabledTypes.includes(type.id)).length
+          return (
+            <fieldset className="type-picker" key={category}>
+              <legend>{categoryLabels[category]}</legend>
+              {types.map((type) => {
+                const checked = !disabledTypes.includes(type.id)
+                const count = questions.filter((question) => inRange(question) && typeOf(question)?.id === type.id).length
+                return (
+                  <label key={type.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      // Every category keeps at least one type.
+                      disabled={checked && enabledCount === 1}
+                      onChange={() => setDisabledTypes((current) => checked ? [...current, type.id] : current.filter((id) => id !== type.id))}
+                    />
+                    <span>{type.label}</span>
+                    <small>{count}</small>
+                  </label>
+                )
+              })}
+              {enabledCount < types.length && (
+                <button type="button" className="secondary-button" onClick={() => setDisabledTypes((current) => current.filter((id) => !types.some((type) => type.id === id)))}>סימון הכל</button>
+              )}
+              {available(category) === 0 && <p role="alert">אין שאלות בסוגים וברמות שנבחרו.</p>}
+            </fieldset>
+          )
+        })}
+      </>
+    )
+  }
+
   function renderHome() {
+    const examSize = Math.min(20, available('mixed'))
+
     return (
       <>
         {renderHeader()}
@@ -252,12 +328,17 @@ function App() {
         <section className="dashboard" aria-label="אפשרויות תרגול">
           <button className="action-card primary-action" type="button" onClick={() => startAttempt('exam', 'mixed')}>
             <span className="action-icon"><Clock3 aria-hidden="true" /></span>
-            <span className="action-copy"><strong>מבחן מלא</strong><small>20 שאלות מעורבות, 20 דקות</small></span>
+            <span className="action-copy"><strong>מבחן מלא</strong><small>{examSize} שאלות מעורבות, {examSize} דקות</small></span>
             <span className="action-arrow" aria-hidden="true">←</span>
           </button>
           <button className="action-card" type="button" onClick={() => setScreen('setup')}>
             <span className="action-icon"><Brain aria-hidden="true" /></span>
-            <span className="action-copy"><strong>אימון קצר</strong><small>10 שאלות בנושא שתבחרו</small></span>
+            <span className="action-copy"><strong>אימון קצר</strong><small>עד 10 שאלות בנושא שתבחרו</small></span>
+            <span className="action-arrow" aria-hidden="true">←</span>
+          </button>
+          <button className="action-card" type="button" onClick={() => setScreen('settings')}>
+            <span className="action-icon"><Settings aria-hidden="true" /></span>
+            <span className="action-copy"><strong>הגדרות</strong><small>{disabledTypes.length ? `${questionTypes.length - disabledTypes.length} מתוך ${questionTypes.length} סוגי שאלות` : 'בחירת סוגי השאלות בכל תחום'}</small></span>
             <span className="action-arrow" aria-hidden="true">←</span>
           </button>
           <button className="action-card" type="button" onClick={() => setScreen('progress')}>
@@ -284,16 +365,17 @@ function App() {
           <button className="back-button" type="button" onClick={goHome}><ChevronRight aria-hidden="true" /> חזרה</button>
           <p className="eyebrow">אימון קצר</p>
           <h2>באיזה תחום נתרגל?</h2>
-          <p>10 שאלות מקוריות, ללא טיימר, עם הסבר מלא בסיום.</p>
+          <p>עד 10 שאלות מקוריות, ללא טיימר, עם הסבר מלא בסיום.</p>
         </section>
         {renderRangePicker()}
         <div className="category-list">
-          {(Object.keys(categoryLabels) as Category[]).map((category) => {
+          {categories.map((category) => {
             const Icon = categoryIcons[category]
+            const size = Math.min(10, available(category))
             return (
               <button className="category-button" type="button" key={category} onClick={() => startAttempt('practice', category)}>
                 <span className="action-icon"><Icon aria-hidden="true" /></span>
-                <span><strong>{categoryLabels[category]}</strong><small>{range.min === range.max ? `10 שאלות ברמה ${range.min}` : `10 שאלות ברמות ${range.min} עד ${range.max}`}</small></span>
+                <span><strong>{categoryLabels[category]}</strong><small>{size === 0 ? 'אין שאלות, שנו בהגדרות' : range.min === range.max ? `${size} שאלות ברמה ${range.min}` : `${size} שאלות ברמות ${range.min} עד ${range.max}`}</small></span>
                 <ChevronLeft aria-hidden="true" />
               </button>
             )
@@ -438,6 +520,7 @@ function App() {
       {screen === 'attempt' && renderAttempt()}
       {screen === 'result' && renderResult()}
       {screen === 'progress' && renderProgress()}
+      {screen === 'settings' && renderSettings()}
       <footer><span>שאלות מקוריות לתרגול בלבד</span><span aria-hidden="true">•</span><span>הנתונים נשמרים במכשיר</span></footer>
     </main>
   )
