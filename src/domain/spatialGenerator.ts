@@ -68,7 +68,7 @@ function buildMatrix(): Builder {
       id,
       skill: `מטריצה: ${levelNames[2]}`,
       difficulty: 2,
-      prompt: 'בחרו את הצורה המשלימה את המטריצה במקום סימן השאלה.',
+      prompt: 'איזו צורה חסרה?',
       question: visual([...grid.slice(0, 8), { kind: 'missing' }], 'grid'),
       correct,
       wrong,
@@ -109,7 +109,7 @@ function buildMovingDot(growing: boolean): Builder {
       id,
       skill: growing ? 'סדרה: נקודה נעה בצעדים גדלים' : 'סדרה: נקודה נעה על צורה',
       difficulty: growing ? 2 : 1,
-      prompt: 'הנקודה השחורה נעה על קודקודי הצורה לפי חוק קבוע. באיזה קודקוד תהיה הנקודה בצורה הבאה?',
+      prompt: 'איפה תהיה הנקודה עכשיו?',
       question: visual([...dots.slice(0, 5).map(polygon), { kind: 'missing' }], 'sequence'),
       correct,
       wrong,
@@ -146,9 +146,7 @@ function buildSequence(level: 1 | 2): Builder {
       id,
       skill: `סדרה: ${levelNames[level]}`,
       difficulty: level,
-      prompt: level === 1
-        ? 'הצורה בסדרה משתנה לפי חוק קבוע. בחרו את הצורה שממשיכה את הסדרה.'
-        : 'כל תכונה של הצורה בסדרה משתנה לפי חוק קבוע משלה. בחרו את הצורה שממשיכה את הסדרה.',
+      prompt: 'איזו צורה באה עכשיו?',
       question: visual([...Array.from({ length: 5 }, (_, index) => glyphAt(index)), { kind: 'missing' }], 'sequence'),
       correct: glyphAt(5),
       wrong: singleVariants(glyphAt(5)),
@@ -208,7 +206,7 @@ function buildOdd(level: 2 | 3): Builder {
       id,
       skill: `צורה שונה: ${levelNames[level]}`,
       difficulty: level,
-      prompt: 'ארבע מהצורות חולקות תכונה משותפת (סוג הצורה או המילוי), וצורה אחת שונה מהן באותה תכונה. איזו צורה שונה?',
+      prompt: oriented ? 'איזו צורה שונה?\n(לא משנה לאן היא פונה)' : 'איזו צורה שונה?',
       task: 'odd',
       correct: glyphs[oddIndex],
       wrong: glyphs.filter((_, index) => index !== oddIndex),
@@ -257,8 +255,8 @@ function buildTransform(level: Level): Builder {
       skill: `סיבוב ושיקוף: ${levelNames[level]}`,
       difficulty: level,
       prompt: mirroredAnswer
-        ? 'איזו מהצורות היא תמונת מראה של הצורה שבמסגרת (אותו סוג ואותו מילוי)? אפשר גם לסובב אותה.'
-        : 'איזו מהצורות היא בדיוק הצורה שבמסגרת (אותו סוג ואותו מילוי) לאחר סיבוב בלבד, וללא שיקוף?',
+        ? 'איזו צורה היא כמו במראה?\nאותה צורה ואותו צבע.\nמותר לסובב.'
+        : 'איזו צורה היא אותה צורה, רק מסובבת?\nאותו צבע, בלי מראה.',
       question: visual([reference], 'sequence'),
       task,
       correct,
@@ -385,7 +383,7 @@ function buildAnalogy(level: 1 | 2): Builder {
       id,
       skill: `אנלוגיית צורות: ${levelNames[level]}`,
       difficulty: level,
-      prompt: 'הצורה השנייה התקבלה מהצורה הראשונה בעזרת שינוי אחד או יותר. בצעו את אותם שינויים על הצורה השלישית. איזו צורה תתקבל?',
+      prompt: 'מה קרה לצורה הראשונה?\nעשו אותו דבר לשלישית.',
       question: visual([first, second, third, { kind: 'missing' }], 'analogy'),
       correct,
       wrong,

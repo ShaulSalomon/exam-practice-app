@@ -38,7 +38,7 @@ const oddWords = (rng: Rng): Draft | null => {
   return {
     skill: 'מיון',
     difficulty: 1,
-    prompt: 'איזו מילה אינה שייכת לקבוצה?',
+    prompt: 'איזו מילה לא מתאימה?',
     correct: odd,
     wrong: [a, b, c],
     explanation: `${a}, ${b} ו${c} הם ${from.label}, ואילו המילה "${odd}" שייכת לקבוצה אחרת (${other.label}).`,
@@ -59,7 +59,7 @@ const oddSubGroup = (rng: Rng): Draft | null => {
   return {
     skill: 'מיון',
     difficulty: 2,
-    prompt: 'איזו מילה אינה שייכת לקבוצה?',
+    prompt: 'איזו מילה לא מתאימה?',
     correct: odd,
     wrong: [a, b, c],
     explanation: `${a}, ${b} ו${c} הם ${from.label}, ואילו המילה "${odd}" שייכת ל${other.label}.`,
@@ -115,7 +115,7 @@ const numberDraft = (
   return {
     skill: 'מיון',
     difficulty,
-    prompt: 'איזה מספר אינו שייך לקבוצה?',
+    prompt: 'איזה מספר לא מתאים?',
     correct: odd,
     wrong: members,
     explanation,
@@ -215,7 +215,7 @@ const analogy =
     return {
       skill: 'אנלוגיות',
       difficulty: level,
-      prompt: analogyPrompt(first[0], first[1]),
+      prompt: analogyPrompt(first[0], first[1], level),
       correct: `${second[0]} : ${second[1]}`,
       wrong: distractors.map((pair) => `${pair[0]} : ${pair[1]}`),
       explanation: `${main.rule}: ${first[0]} – ${first[1]}, וכך ${second[0]} – ${second[1]}.`,
@@ -280,18 +280,18 @@ const logicChain =
     )
     const question =
       ask === 'second'
-        ? `אם מסדרים את ארבעת הילדים ${attribute.order}, מי נמצא במקום השני?`
-        : `מי מהם ${ask === 'top' ? attribute.top : attribute.bottom}?`
+        ? `מי השני ${attribute.most}?`
+        : `מי ${ask === 'top' ? attribute.most : attribute.least}?`
     const names = cast.map((person) => person.name)
     const wrongNames = names.filter((name) => name !== answer)
 
     return {
       skill: 'היגיון מילולי',
       difficulty,
-      prompt: `${texts.join(' ')} ${question}`,
+      prompt: `${texts.join('\n')}\n${question}`,
       correct: answer,
       wrong: wrongNames,
-      explanation: `לפי המשפטים, הסדר ${attribute.order} הוא: ${names.join(', ')}. לכן התשובה היא ${answer}.`,
+      explanation: `הסדר ${attribute.order}: ${names.join(', ')}. לכן התשובה היא ${answer}.`,
     }
   }
 
@@ -325,10 +325,10 @@ const logicUnknown = (rng: Rng): Draft | null => {
   return {
     skill: 'היגיון מילולי',
     difficulty: 2,
-    prompt: `${texts.join(' ')} מי מהם ${ask === 'top' ? attribute.top : attribute.bottom}?`,
-    correct: 'לא ניתן לדעת',
+    prompt: `${texts.join('\n')}\nמי ${ask === 'top' ? attribute.most : attribute.least}?`,
+    correct: 'אי אפשר לדעת',
     wrong: cast.map((person) => person.name),
-    explanation: `אין מידע על היחס בין ${unknownPair[0]} ל${unknownPair[1]}, ולכן לא ניתן לדעת מי מהם ${ask === 'top' ? attribute.top : attribute.bottom}.`,
+    explanation: `לא כתוב מה קורה בין ${unknownPair[0]} ל${unknownPair[1]}, ולכן אי אפשר לדעת מי ${ask === 'top' ? attribute.most : attribute.least}.`,
   }
 }
 
@@ -338,7 +338,7 @@ const antonym = (rng: Rng): Draft => {
   return {
     skill: 'יחסי מילים',
     difficulty: 1,
-    prompt: `מהי המילה ההפוכה במשמעותה למילה "${entry.word}"?`,
+    prompt: `מה ההפך של "${entry.word}"?`,
     correct: entry.answer,
     wrong: entry.wrong,
     explanation: `המשמעות של "${entry.answer}" הפוכה למשמעות של "${entry.word}".`,
@@ -351,7 +351,7 @@ const meaning = (rng: Rng): Draft => {
   return {
     skill: 'משמעות מילים',
     difficulty: entry.difficulty === 3 ? 2 : 1,
-    prompt: `מה פירוש המילה "${entry.word}"?`,
+    prompt: `מה זה "${entry.word}"?`,
     correct: entry.answer,
     wrong: entry.wrong,
     explanation: `"${entry.word}" פירושו: ${entry.answer}.`,

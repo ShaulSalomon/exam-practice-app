@@ -13,6 +13,8 @@ import type { Question } from './types'
 
 const maqaf = '־'
 
+const nextNumber = (terms: number[]): string => `מה המספר הבא?\n${ltr(`${terms.join(', ')}, ?`)}`
+
 const seqGrow = (rng: Rng): Draft => {
   const start = randInt(rng, 1, 12)
   const firstGap = randInt(rng, 1, 4)
@@ -29,7 +31,7 @@ const seqGrow = (rng: Rng): Draft => {
   return {
     skill: 'סדרות',
     difficulty: 2,
-    prompt: `השלימו את הסדרה: ${ltr(`${shown.join(', ')}, ?`)}`,
+    prompt: nextNumber(shown),
     correct: answer,
     wrong: [last + gaps[3], last + gaps[4] + growth, answer + 1, answer - 1, last + gaps[4] - growth],
     explanation: `ההפרשים בין האיברים הם ${gaps.slice(0, 4).join(', ')}, וכל הפרש גדול מהקודם ב־${growth}. ההפרש הבא הוא ${gaps[4]}, ולכן ${last} + ${gaps[4]} = ${answer}.`,
@@ -46,7 +48,7 @@ const seqGeo = (rng: Rng): Draft => {
   return {
     skill: 'סדרות',
     difficulty: 1,
-    prompt: `השלימו את הסדרה: ${ltr(`${terms.slice(0, 4).join(', ')}, ?`)}`,
+    prompt: nextNumber(terms.slice(0, 4)),
     correct: answer,
     wrong: [last + (last - terms[2]), answer + ratio, answer - ratio, answer + 10, answer - 10],
     explanation: `כל איבר גדול פי ${ratio} מהקודם, ולכן ${last} × ${ratio} = ${answer}.`,
@@ -64,7 +66,7 @@ const seqAlt = (rng: Rng): Draft => {
   return {
     skill: 'סדרות',
     difficulty: 3,
-    prompt: `השלימו את הסדרה: ${ltr(`${terms.slice(0, 7).join(', ')}, ?`)}`,
+    prompt: nextNumber(terms.slice(0, 7)),
     correct: answer,
     wrong: [terms[6] + stepA, terms[6] + stepB, answer + 1, answer - 1, answer + stepA],
     explanation: `הסדרה בנויה משתי סדרות שמשתלבות: במקומות האי־זוגיים מוסיפים ${stepA} בכל פעם (${terms[0]}, ${terms[2]}, ${terms[4]}, ${terms[6]}), ובמקומות הזוגיים ${stepB > 0 ? 'מוסיפים' : 'מחסירים'} ${Math.abs(stepB)} (${terms[1]}, ${terms[3]}, ${terms[5]}). לכן האיבר הבא הוא ${terms[5]} ${stepB > 0 ? '+' : '-'} ${Math.abs(stepB)} = ${answer}.`,
@@ -123,7 +125,7 @@ const percentChange = (rng: Rng): Draft => {
     return {
       skill: 'אחוזים',
       difficulty: 3,
-      prompt: `מחיר מוצר ${increase ? 'עלה' : 'ירד'} מ${maqaf}${price} שקלים ל${maqaf}${newPrice} שקלים. בכמה אחוזים ${increase ? 'עלה' : 'ירד'} המחיר?`,
+      prompt: `המחיר ${increase ? 'עלה' : 'ירד'} מ${maqaf}${price} ל${maqaf}${newPrice} שקלים.\nבכמה אחוזים?`,
       correct: `${percent}%`,
       wrong: [`${percent + 5}%`, `${percent - 5}%`, `${percent + 10}%`, `${change}%`, `${percent * 2}%`],
       explanation: `השינוי הוא ${change} שקלים. ${change} מתוך ${price} הם ${percent}%, כי ${price} × ${percent} ÷ 100 = ${change}.`,
@@ -138,7 +140,7 @@ const percentChange = (rng: Rng): Draft => {
   return {
     skill: 'אחוזים',
     difficulty: 2,
-    prompt: `מחיר מקורי של חולצה הוא ${price} שקלים. יש הנחה של ${percent}%. כמה שקלים ישלמו על החולצה?`,
+    prompt: `חולצה עולה ${price} שקלים.\nיש הנחה של ${percent}%.\nכמה משלמים?`,
     correct: final,
     wrong: [discount, price + discount, final + 10, final - 10, price - percent],
     explanation: `ההנחה היא ${percent}% מ־${price}, כלומר ${discount} שקלים. ${price} פחות ${discount} שווה ${final}.`,
@@ -155,7 +157,7 @@ const age = (rng: Rng): Draft => {
   return {
     skill: 'גיל ומספרים',
     difficulty: 1,
-    prompt: `${person.name} בת ${now}. אמה מבוגרת ממנה ב${maqaf}${gap} שנים. בעוד ${years} שנים, בת כמה תהיה האם?`,
+    prompt: `${person.name} בת ${now}.\nאמא שלה גדולה ממנה ב${maqaf}${gap} שנים.\nבת כמה תהיה האמא בעוד ${years} שנים?`,
     correct: answer,
     wrong: [now + gap, now + years, gap + years, answer + 1, answer - years],
     explanation: `היום האם בת ${now} + ${gap} = ${now + gap}. בעוד ${years} שנים היא תהיה בת ${now + gap} + ${years} = ${answer}.`,
@@ -170,7 +172,7 @@ const ageRatio = (rng: Rng): Draft => {
   return {
     skill: 'גיל ומספרים',
     difficulty: 3,
-    prompt: `האב מבוגר פי ${times} מבנו, וההפרש בין גיליהם ${gap} שנים. בן כמה הבן?`,
+    prompt: `אבא גדול פי ${times} מהבן שלו.\nההפרש ביניהם ${gap} שנים.\nבן כמה הבן?`,
     correct: son,
     wrong: [son * times, son + 4, son - 2, gap - son, gap / 2],
     explanation: `אם גיל הבן הוא חלק אחד, גיל האב הוא ${times} חלקים, וההפרש הוא ${times - 1} חלקים. ${gap} ÷ ${times - 1} = ${son}.`,
@@ -198,7 +200,7 @@ const ratio = (rng: Rng): Draft | null => {
   return {
     skill: 'יחסים',
     difficulty: 1,
-    prompt: `על כל ${a} ${first} יש ${b} ${second}. אם יש ${a * times} ${first}, כמה ${second} יש?`,
+    prompt: `על כל ${a} ${first} יש ${b} ${second}.\nיש ${a * times} ${first}.\nכמה ${second} יש?`,
     correct: b * times,
     wrong: [a * times + b, b * times + times, b * times - times, a * times, b + times],
     explanation: `${a * times} ÷ ${a} = ${times}, כלומר היחס חוזר ${times} פעמים. ${b} × ${times} = ${b * times}.`,
@@ -220,7 +222,7 @@ const split = (rng: Rng): Draft => {
   return {
     skill: 'יחסים',
     difficulty: 3,
-    prompt: `מחלקים ${total} שקלים בין דנה לרון כך שעל כל ${a} שקלים שדנה מקבלת, רון מקבל ${b} שקלים. כמה שקלים מקבל רון?`,
+    prompt: `דנה ורון מחלקים ${total} שקלים.\nעל כל ${a} שקלים לדנה, רון מקבל ${b}.\nכמה מקבל רון?`,
     correct: b * times,
     wrong: [a * times, total / 2, b * times + times, b * times - times, total - b],
     explanation: `כל סבב של חלוקה הוא ${a} + ${b} = ${a + b} שקלים, ולכן יש ${total} ÷ ${a + b} = ${times} סבבים. רון מקבל ${b} × ${times} = ${b * times}.`,
@@ -240,7 +242,7 @@ const average = (rng: Rng): Draft | null => {
       return {
         skill: 'חקר מידע',
         difficulty: 1,
-        prompt: `מהו הממוצע של המספרים ${numbers.join(', ')}?`,
+        prompt: `מה הממוצע?\n${numbers.join(', ')}`,
         correct: mean,
         wrong: [mean + 1, mean - 1, mean + 2, mean - 2, Math.max(...numbers)],
         explanation: `הסכום הוא ${sum}, ומחלקים ב־${count}: ${sum} ÷ ${count} = ${mean}.`,
@@ -265,7 +267,7 @@ const averageMissing = (rng: Rng): Draft | null => {
     return {
       skill: 'חקר מידע',
       difficulty: 3,
-      prompt: `הממוצע של שלושה מספרים הוא ${mean}. שניים מהם הם ${x} ו${maqaf}${y}. מהו המספר השלישי?`,
+      prompt: `הממוצע של 3 מספרים הוא ${mean}.\nשניים מהם: ${x} ו${maqaf}${y}.\nמה השלישי?`,
       correct: answer,
       wrong: [mean, 3 * mean - x, answer + 3, answer - 3, 3 * mean],
       explanation: `סכום שלושת המספרים הוא ${mean} × 3 = ${3 * mean}. ${3 * mean} פחות ${x} פחות ${y} שווה ${answer}.`,
@@ -285,7 +287,7 @@ const averageMissing = (rng: Rng): Draft | null => {
   return {
     skill: 'חקר מידע',
     difficulty: 3,
-    prompt: `הממוצע של ${person.name} בשלושה מבחנים הוא ${first}. איזה ציון ${byGender(person, 'עליו', 'עליה')} לקבל במבחן הרביעי כדי שהממוצע בארבעת המבחנים יהיה ${target}?`,
+    prompt: `${person.name} ${byGender(person, 'קיבל', 'קיבלה')} ממוצע ${first} ב־3 מבחנים.\nאיזה ציון ${byGender(person, 'צריך', 'צריכה')} ברביעי,\nכדי שהממוצע יהיה ${target}?`,
     correct: answer,
     wrong: [target, 2 * target - first, answer - 4, answer - 8, target + 5],
     explanation: `בארבעה מבחנים הסכום צריך להיות ${target} × 4 = ${4 * target}. בשלושת המבחנים הראשונים הסכום הוא ${first} × 3 = ${3 * first}. לכן הציון הרביעי הוא ${4 * target} - ${3 * first} = ${answer}.`,
@@ -300,7 +302,7 @@ const speed = (rng: Rng): Draft => {
     return {
       skill: 'תנועה',
       difficulty: 1,
-      prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה קילומטרים תעבור בתוך ${hours} שעות?`,
+      prompt: `מכונית נוסעת ${v} קמ״ש.\nכמה קילומטרים תעבור ב${maqaf}${hours} שעות?`,
       correct: v * hours,
       wrong: [v + hours, v * (hours + 1), v * (hours - 1), v * hours + 10, v * hours - 10],
       explanation: `מרחק הוא מהירות כפול זמן: ${v} × ${hours} = ${v * hours} ק״מ.`,
@@ -310,7 +312,7 @@ const speed = (rng: Rng): Draft => {
   return {
     skill: 'תנועה',
     difficulty: 1,
-    prompt: `מכונית נוסעת במהירות קבועה של ${v} קמ״ש. כמה שעות תימשך נסיעה של ${v * hours} ק״מ?`,
+    prompt: `מכונית נוסעת ${v} קמ״ש.\nבכמה שעות תעבור ${v * hours} ק״מ?`,
     correct: hours,
     wrong: [hours + 1, hours - 1, hours + 2, v, hours * 2],
     explanation: `זמן הוא מרחק חלקי מהירות: ${v * hours} ÷ ${v} = ${hours} שעות.`,
@@ -333,7 +335,7 @@ const speedTwoLegs = (rng: Rng): Draft | null => {
   return {
     skill: 'תנועה',
     difficulty: 3,
-    prompt: `רוכב אופניים נסע ${hoursText(t1)} במהירות ${v1} קמ״ש, ולאחר מכן ${hoursText(t2)} במהירות ${v2} קמ״ש. כמה קילומטרים עבר בסך הכול?`,
+    prompt: `רוכב נסע ${hoursText(t1)} ב${maqaf}${v1} קמ״ש,\nואז ${hoursText(t2)} ב${maqaf}${v2} קמ״ש.\nכמה קילומטרים נסע?`,
     correct: total,
     wrong: [(v1 + v2) * (t1 + t2), (v1 + v2) * 2, total + v1, total - v2, (t1 + t2) * Math.max(v1, v2)],
     explanation: `בקטע הראשון עבר ${t1} × ${v1} = ${t1 * v1} ק״מ, ובקטע השני ${t2} × ${v2} = ${t2 * v2} ק״מ. ביחד: ${total} ק״מ.`,
@@ -350,7 +352,7 @@ const rectangle = (rng: Rng): Draft | null => {
     return {
       skill: 'גיאומטריה',
       difficulty: 2,
-      prompt: `היקף מלבן הוא ${perimeter} ס״מ ואורכו ${length} ס״מ. מהו שטחו בסמ״ר?`,
+      prompt: `היקף המלבן ${perimeter} ס״מ.\nהאורך שלו ${length} ס״מ.\nמה השטח בסמ״ר?`,
       correct: length * width,
       wrong: [length + width, length * width + length, length * width - width, 2 * length * width, perimeter * length / 2],
       explanation: `חצי מההיקף הוא ${perimeter / 2}, ולכן הרוחב הוא ${perimeter / 2} - ${length} = ${width}. השטח הוא ${length} × ${width} = ${length * width}.`,
@@ -362,7 +364,7 @@ const rectangle = (rng: Rng): Draft | null => {
   return {
     skill: 'גיאומטריה',
     difficulty: 3,
-    prompt: `שטח מלבן הוא ${area} סמ״ר ואחת מצלעותיו ${length} ס״מ. מהו היקפו בס״מ?`,
+    prompt: `שטח המלבן ${area} סמ״ר.\nצלע אחת ${length} ס״מ.\nמה ההיקף בס״מ?`,
     correct: 2 * (length + width),
     wrong: [length + width, 4 * length, area + length, 2 * area / length + length, 2 * (length + width) + 4],
     explanation: `הצלע השנייה היא ${area} ÷ ${length} = ${width}. ההיקף הוא 2 × (${length} + ${width}) = ${2 * (length + width)}.`,
@@ -375,7 +377,7 @@ const square = (rng: Rng): Draft => {
   return {
     skill: 'גיאומטריה',
     difficulty: 2,
-    prompt: `שטח ריבוע הוא ${side * side} סמ״ר. מהו היקפו בס״מ?`,
+    prompt: `שטח הריבוע ${side * side} סמ״ר.\nמה ההיקף בס״מ?`,
     correct: 4 * side,
     wrong: [2 * side, side * side, 4 * side + 4, 4 * side - 4, side],
     explanation: `${side} × ${side} = ${side * side}, ולכן אורך הצלע הוא ${side}. ההיקף הוא 4 × ${side} = ${4 * side}.`,
@@ -392,14 +394,13 @@ const shopping = (rng: Rng): Draft => {
   const k = randInt(rng, 2, 4)
   const m = randInt(rng, 2, 4)
   const total = k * p + m * q
-  const intro = `${item1} עולה ${p} שקלים ו${item2} עולה ${q} שקלים. `
-  const buying = `${k} ${items1} ו${maqaf}${m} ${items2}`
+  const intro = `${item1}: ${p} שקלים. ${item2}: ${q} שקלים.\nקונים ${k} ${items1} ו${maqaf}${m} ${items2}.\n`
 
   if (rng() < 0.5) {
     return {
       skill: 'בעיות',
       difficulty: 1,
-      prompt: `${intro}כמה שקלים ישלם מי שקונה ${buying}?`,
+      prompt: `${intro}כמה משלמים?`,
       correct: total,
       wrong: [(k + m) * p, (k + m) * q, total + p, total - q, p + q],
       explanation: `${k} × ${p} = ${k * p}, ${m} × ${q} = ${m * q}. ביחד ${total} שקלים.`,
@@ -409,7 +410,7 @@ const shopping = (rng: Rng): Draft => {
   return {
     skill: 'בעיות',
     difficulty: 1,
-    prompt: `${intro}מי שקונה ${buying} משלם בשטר של 100 שקלים. כמה שקלים עודף יקבל?`,
+    prompt: `${intro}משלמים 100 שקלים.\nכמה עודף?`,
     correct: 100 - total,
     wrong: [total, 100 - total + p, 100 - total - q, 100 - (k + m) * p, 100 - total + 10],
     explanation: `המחיר הכולל הוא ${k} × ${p} + ${m} × ${q} = ${total} שקלים. העודף הוא 100 - ${total} = ${100 - total}.`,
@@ -426,7 +427,7 @@ const leftover = (rng: Rng): Draft => {
   return {
     skill: 'בעיות',
     difficulty: 1,
-    prompt: `${person.name} ${byGender(person, 'קנה', 'קנתה')} ${bags} שקיות סוכריות, ובכל שקית ${each} סוכריות. ${he} ${byGender(person, 'אכל', 'אכלה')} ${ate} סוכריות. כמה סוכריות נשארו?`,
+    prompt: `${person.name} ${byGender(person, 'קנה', 'קנתה')} ${bags} שקיות.\nבכל שקית ${each} סוכריות.\n${he} ${byGender(person, 'אכל', 'אכלה')} ${ate}.\nכמה נשארו?`,
     correct: bags * each - ate,
     wrong: [bags * each + ate, bags * each, bags * each - ate + bags, bags * each - ate - bags, bags + each - ate],
     explanation: `בסך הכול יש ${bags} × ${each} = ${bags * each} סוכריות. ${bags * each} - ${ate} = ${bags * each - ate}.`,
@@ -443,7 +444,7 @@ const numberPuzzle = (rng: Rng): Draft | null => {
     return {
       skill: 'בעיות',
       difficulty: 3,
-      prompt: `כאשר מכפילים מספר ב${maqaf}${times} ומוסיפים ${plus}, מתקבל ${result}. מהו המספר?`,
+      prompt: `כפלתי מספר ב${maqaf}${times},\nהוספתי ${plus}, ויצא ${result}.\nמה המספר?`,
       correct: x,
       wrong: [result - plus, x + 1, x - 1, x + 2, times + plus],
       explanation: `מחזירים לאחור: ${result} - ${plus} = ${result - plus}, ואז ${result - plus} ÷ ${times} = ${x}.`,
@@ -456,7 +457,7 @@ const numberPuzzle = (rng: Rng): Draft | null => {
   return {
     skill: 'בעיות',
     difficulty: 3,
-    prompt: `סכום שני מספרים עוקבים הוא ${sum}. מהו המספר הקטן מביניהם?`,
+    prompt: `שני מספרים עוקבים, ביחד ${sum}.\nמה הקטן?`,
     correct: n,
     wrong: [n + 1, n - 1, n + 2, sum - 1, sum / 2 + 1],
     explanation: `שני מספרים עוקבים הם n ו־n + 1, וסכומם 2n + 1 = ${sum}. לכן n = ${n}.`,
@@ -479,7 +480,7 @@ const work = (rng: Rng): Draft | null => {
   return {
     skill: 'הספק',
     difficulty: 3,
-    prompt: `${workers} פועלים בונים קיר ב${maqaf}${days} ימים. בכמה ימים יבנו את אותו קיר ${next} פועלים, אם כולם עובדים באותו קצב?`,
+    prompt: `${workers} פועלים בונים קיר ב${maqaf}${days} ימים.\nבכמה ימים יבנו אותו ${next} פועלים?\n(באותו קצב)`,
     correct: answer,
     wrong: [days, days + (next - workers), days + Math.abs(next - workers), (days * next) / workers, answer + 2, answer - 2],
     explanation: `העבודה כולה שווה ${workers} × ${days} = ${total} ימי עבודה של פועל אחד. ${total} ÷ ${next} = ${answer} ימים.`,
@@ -500,7 +501,7 @@ const counting = (rng: Rng): Draft | null => {
   return {
     skill: 'בעיות',
     difficulty: 3,
-    prompt: `מבין המספרים 1, 2, 3, …, ${limit}, כמה מתחלקים ב${maqaf}${divisor} ללא שארית?`,
+    prompt: `כמה מספרים מ־1 עד ${limit}\nמתחלקים ב${maqaf}${divisor} בלי שארית?`,
     correct: answer,
     wrong: [answer + 1, answer - 1, answer + 2, answer - 2],
     explanation: `המספרים הם ${divisor}, ${divisor * 2}, ${divisor * 3} וכן הלאה עד ${answer * divisor}. יש ${answer} כאלה.`,

@@ -64,7 +64,9 @@ function buildLines(operations: SetOperation[], withDots: boolean, difficulty: D
       id,
       skill: withDots ? 'מטריצת קווים ונקודות' : 'מטריצת חיבור וחיסור קווים',
       difficulty,
-      prompt: 'בכל שורה הציור הימני נוצר משני הציורים האחרים לפי אותו חוק. איזה ציור חסר?',
+      prompt: difficulty <= 3
+        ? 'בכל שורה, שני ציורים יוצרים את הימני.\nאיזה ציור חסר?'
+        : 'בכל שורה הציור הימני נוצר משני הציורים האחרים לפי אותו חוק. איזה ציור חסר?',
       question: visual([...grid.slice(0, 8).map(linesGlyph), { kind: 'missing' }], 'grid'),
       correct,
       wrong: distractors(correct, candidates, 5),
@@ -142,11 +144,15 @@ function buildFold(foldCount: 1 | 2 | 3, holeCount: number, difficulty: Difficul
     const columnShift = paper([], answer.map((cell) => Math.floor(cell / 4) * 4 + ((cell + 1) % 4)))
     const candidates = shuffle([...skipped, ...otherHoles.slice(0, 2), rowShift, columnShift], random)
 
+    const punched = holeCount === 1 ? 'חור' : `${holeCount} חורים`
+
     return assemble({
       id,
       skill: 'קיפול וניקוב נייר',
       difficulty,
-      prompt: `מקפלים דף ריבועי ואז מנקבים בו ${holeCount === 1 ? 'חור' : `${holeCount} חורים`} (משמאל לימין). איך ייראה הדף כשיפתחו אותו?`,
+      prompt: difficulty <= 3
+        ? `מקפלים דף ועושים ${punched} (משמאל לימין).\nאיך ייראה הדף הפתוח?`
+        : `מקפלים דף ריבועי ואז מנקבים בו ${punched} (משמאל לימין). איך ייראה הדף כשיפתחו אותו?`,
       question: visual([
         ...folds.map((_, index) => paper(folds.slice(0, index + 1), [])),
         paper(folds, holes),
@@ -222,7 +228,7 @@ const buildOpposite: Builder = (random, id) => {
     id,
     skill: 'פריסת קובייה: פאות נגדיות',
     difficulty: 3,
-    prompt: 'מקפלים את הפריסה לקובייה. איזה סמל יימצא בפאה שמול הסמל שמוצג ליד הפריסה?',
+    prompt: 'מקפלים לקובייה.\nאיזה סמל יהיה מול הסמל שבצד?',
     question: visual([{ kind: 'net', faces }, { kind: 'symbol', symbol: target.symbol }], 'net'),
     task: 'opposite',
     correct: { kind: 'symbol', symbol: answer.symbol },

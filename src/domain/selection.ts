@@ -1,4 +1,12 @@
-import type { Category, DifficultyRange, Question } from './types'
+import type { Category, Difficulty, DifficultyRange, Question } from './types'
+
+export const difficultyNames: Record<Difficulty, string> = {
+  1: 'בסיסית',
+  2: 'בינונית',
+  3: 'מאתגרת',
+  4: 'מתקדמת',
+  5: 'אלופים',
+}
 
 export const allDifficulties: DifficultyRange = { min: 1, max: 5 }
 

@@ -33,8 +33,11 @@ export function shuffleWith<T>(rng: Rng, items: readonly T[]): T[] {
 // Keeps math expressions and number lists left-to-right inside Hebrew text.
 export const ltr = (text: string | number): string => `\u2066${text}\u2069`
 
-export const analogyPrompt = (first: string, second: string): string =>
-  `לאיזה צמד מילים אותה חוקיות כמו ${first} : ${second}?`
+// Levels 1-3 use short wording, so that reading is not what makes a question hard.
+export const analogyPrompt = (first: string, second: string, level: Difficulty): string =>
+  level <= 3
+    ? `${first} : ${second}\nאיזה זוג דומה?`
+    : `לאיזה צמד מילים אותה חוקיות כמו ${first} : ${second}?`
 
 export type Person = { name: string; female: boolean }
 

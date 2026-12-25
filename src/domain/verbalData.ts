@@ -174,14 +174,14 @@ export const meanings: Meaning[] = [
 export type OrderAttribute = {
   high: [string, string]
   low: [string, string]
-  top: string
-  bottom: string
+  most: string
+  least: string
   order: string
 }
 
 export const orderAttributes: OrderAttribute[] = [
-  { high: ['גבוה', 'גבוהה'], low: ['נמוך', 'נמוכה'], top: 'הגבוה ביותר', bottom: 'הנמוך ביותר', order: 'מהגבוה ביותר אל הנמוך ביותר' },
-  { high: ['מבוגר', 'מבוגרת'], low: ['צעיר', 'צעירה'], top: 'המבוגר ביותר', bottom: 'הצעיר ביותר', order: 'מהמבוגר ביותר אל הצעיר ביותר' },
-  { high: ['מהיר', 'מהירה'], low: ['איטי', 'איטית'], top: 'המהיר ביותר', bottom: 'האיטי ביותר', order: 'מהמהיר ביותר אל האיטי ביותר' },
-  { high: ['כבד', 'כבדה'], low: ['קל', 'קלה'], top: 'הכבד ביותר', bottom: 'הקל ביותר', order: 'מהכבד ביותר אל הקל ביותר' },
+  { high: ['גבוה', 'גבוהה'], low: ['נמוך', 'נמוכה'], most: 'הכי גבוה', least: 'הכי נמוך', order: 'מהגבוה ביותר אל הנמוך ביותר' },
+  { high: ['מבוגר', 'מבוגרת'], low: ['צעיר', 'צעירה'], most: 'הכי מבוגר', least: 'הכי צעיר', order: 'מהמבוגר ביותר אל הצעיר ביותר' },
+  { high: ['מהיר', 'מהירה'], low: ['איטי', 'איטית'], most: 'הכי מהיר', least: 'הכי איטי', order: 'מהמהיר ביותר אל האיטי ביותר' },
+  { high: ['כבד', 'כבדה'], low: ['קל', 'קלה'], most: 'הכי כבד', least: 'הכי קל', order: 'מהכבד ביותר אל הקל ביותר' },
 ]

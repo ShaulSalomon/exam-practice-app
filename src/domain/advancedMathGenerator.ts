@@ -35,8 +35,8 @@ const operations: Operation[] = [
   { text: '3 × a − 2 × b', apply: (a, b) => 3 * a - 2 * b },
 ]
 
-const defineOperation = (operation: Operation): string =>
-  `הפעולה ★ מוגדרת כך: ${ltr(`a ★ b = ${operation.text}`)}.`
+const defineOperation = (operation: Operation, short = false): string =>
+  `${short ? '' : 'הפעולה ★ מוגדרת כך: '}${ltr(`a ★ b = ${operation.text}`)}${short ? '' : '.'}`
 
 const customSingle = (rng: Rng): Draft | null => {
   const operation = pick(rng, operations)
@@ -51,7 +51,7 @@ const customSingle = (rng: Rng): Draft | null => {
   return {
     skill: 'פעולה מוגדרת',
     difficulty: 3,
-    prompt: `${defineOperation(operation)}\nכמה זה ${ltr(`${a} ★ ${b}`)}?`,
+    prompt: `${defineOperation(operation, true)}\nכמה זה ${ltr(`${a} ★ ${b}`)}?`,
     correct: answer,
     wrong: [operation.apply(b, a), answer + a, answer - b, a * b + a + b, answer + 2],
     explanation: `מציבים ${ltr(`a = ${a}`)} ו־${ltr(`b = ${b}`)} בהגדרה: ${ltr(operation.text)}, ומקבלים ${answer}.`,
@@ -124,7 +124,7 @@ const alternatingSeries = (rng: Rng): Draft | null => {
   return {
     skill: 'סדרות',
     difficulty: 3,
-    prompt: series(shown),
+    prompt: `מה המספר הבא?\n${ltr(`${shown.join(', ')}, ?`)}`,
     correct: answer,
     wrong: [last * factor, last + step, answer + factor, answer - step, answer + 1],
     explanation: `הסדרה מפעילה לסירוגין כפל ב־${factor} וחיסור ${step}. הפעולה הבאה היא חיסור: ${ltr(`${last} − ${step} = ${answer}`)}.`,
@@ -222,7 +222,7 @@ const reversePercent = (rng: Rng): Draft | null => {
   return {
     skill: 'אחוזים',
     difficulty: 3,
-    prompt: `לאחר ${increase ? 'התייקרות' : 'הנחה'} של ${percent}% מחיר אופניים הוא ${final} שקלים. מה היה המחיר לפני ${increase ? 'ההתייקרות' : 'ההנחה'}?`,
+    prompt: `אחרי ${increase ? 'עלייה' : 'הנחה'} של ${percent}%,\nאופניים עולים ${final} שקלים.\nכמה הם עלו לפני כן?`,
     correct: original,
     wrong: [
       Math.round((final * (increase ? 100 - percent : 100 + percent)) / 100),
@@ -283,7 +283,7 @@ const towards = (rng: Rng): Draft => {
   return {
     skill: 'תנועה',
     difficulty: 3,
-    prompt: `המרחק בין שתי ערים הוא ${distance} ק״מ. שתי מכוניות יוצאות באותו רגע זו לקראת זו, האחת במהירות ${first} קמ״ש והשנייה במהירות ${second} קמ״ש. כעבור כמה שעות ייפגשו?`,
+    prompt: `בין שתי ערים ${distance} ק״מ.\nשתי מכוניות נוסעות זו אל זו:\nאחת ${first} קמ״ש, השנייה ${second} קמ״ש.\nאחרי כמה שעות ייפגשו?`,
     correct: hours,
     wrong: [hours + 1, hours - 1, hours * 2, Math.round(distance / Math.max(first, second)), hours + 2],
     explanation: `בכל שעה המרחק ביניהן קטן ב־${ltr(`${first} + ${second} = ${first + second}`)} ק״מ, ולכן ${ltr(`${distance} ÷ ${first + second} = ${hours}`)}.`,
@@ -418,7 +418,7 @@ const smallestRemainder = (rng: Rng): Draft => {
   return {
     skill: 'חלוקה ושאריות',
     difficulty: 3,
-    prompt: `מהו המספר הקטן ביותר הגדול מ־${divisors[2]}, שמשאיר שארית ${remainder} בחלוקה ב־${divisors[0]}, ב־${divisors[1]} וב־${divisors[2]}?`,
+    prompt: `מחלקים מספר ב־${divisors[0]}, ב־${divisors[1]} וב־${divisors[2]}.\nתמיד נשארת שארית ${remainder}.\nמה המספר הכי קטן כזה, שגדול מ־${divisors[2]}?`,
     correct: answer,
     wrong: [common, answer + common, divisors[0] * divisors[1] * divisors[2] + remainder, common - remainder, answer + 1],
     explanation: `המספר הקטן ביותר שמתחלק בשלושתם הוא ${common}. מוסיפים את השארית: ${ltr(`${common} + ${remainder} = ${answer}`)}.`,
@@ -529,7 +529,7 @@ const handshakes = (rng: Rng): Draft => {
   return {
     skill: 'צירופים',
     difficulty: 3,
-    prompt: `בתחרות שח משתתפים ${count} ילדים, וכל שני ילדים משחקים זה נגד זה פעם אחת. כמה משחקים יהיו?`,
+    prompt: `${count} ילדים משחקים שח.\nכל ילד משחק פעם אחת נגד כל אחד.\nכמה משחקים יש?`,
     correct: answer,
     wrong: [count * (count - 1), count * 2, answer + count, answer - count, (count * count) / 2],
     explanation: `כל ילד משחק ${count - 1} משחקים. ${ltr(`${count} × ${count - 1}`)} סופר כל משחק פעמיים, ולכן מחלקים ב־2: ${answer}.`,

@@ -470,6 +470,21 @@ footer {
   letter-spacing: 0;
 }
 
+.read-aloud {
+  margin: -16px 0 24px;
+}
+
+.read-aloud p {
+  margin: 8px 0 0;
+  color: var(--danger-text);
+  font-size: 0.85rem;
+}
+
+/* Vowel points need more room between lines than the tight title has. */
+:root[data-niqqud='true'] h1 {
+  line-height: 1.3;
+}
+
 .answers {
   display: grid;
   gap: 10px;

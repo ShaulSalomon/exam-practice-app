@@ -105,7 +105,9 @@ const syllogism =
     return {
       skill: 'היסק לוגי',
       difficulty,
-      prompt: `${premises.map(say).join('. ')}.\nמה נובע מכך בהכרח?`,
+      prompt: difficulty <= 3
+        ? `${premises.map(say).join('.\n')}.\nמה בטוח נכון?`
+        : `${premises.map(say).join('. ')}.\nמה נובע מכך בהכרח?`,
       correct: say(correct),
       wrong: distinct,
       explanation: `בכל מצב שמקיים את שני המשפטים מתקיים גם "${say(correct)}". לשאר התשובות אפשר למצוא מצב שמקיים את שני המשפטים אך לא אותן.`,
@@ -121,18 +123,28 @@ const permutations = (items: number[]): number[][] =>
     : items.flatMap((item) => permutations(items.filter((other) => other !== item)).map((rest) => [item, ...rest]))
 
 // Every statement about the order that can be given as a clue.
-const cluesFor = (cast: Person[]): Clue[] => {
+const cluesFor = (cast: Person[], short = false): Clue[] => {
   const at = (order: number[], person: number) => order.indexOf(person)
   const last = cast.length - 1
   const clues: Clue[] = []
 
   cast.forEach((person, a) => {
     const stands = byGender(person, 'עומד', 'עומדת')
+    const name = person.name
 
     clues.push(
-      { text: `${person.name} ${stands} באחד משני קצות התור`, holds: (o) => at(o, a) === 0 || at(o, a) === last },
-      { text: `${person.name} לא ${stands} ראשון בתור`, holds: (o) => at(o, a) !== 0 },
-      { text: `${person.name} לא ${stands} בסוף התור`, holds: (o) => at(o, a) !== last },
+      {
+        text: short ? `${name} ${byGender(person, 'ראשון או אחרון', 'ראשונה או אחרונה')}` : `${name} ${stands} באחד משני קצות התור`,
+        holds: (o) => at(o, a) === 0 || at(o, a) === last,
+      },
+      {
+        text: short ? `${name} לא ${byGender(person, 'ראשון', 'ראשונה')}` : `${name} לא ${stands} ראשון בתור`,
+        holds: (o) => at(o, a) !== 0,
+      },
+      {
+        text: short ? `${name} לא ${byGender(person, 'אחרון', 'אחרונה')}` : `${name} לא ${stands} בסוף התור`,
+        holds: (o) => at(o, a) !== last,
+      },
     )
 
     cast.forEach((other, b) => {
@@ -140,13 +152,25 @@ const cluesFor = (cast: Person[]): Clue[] => {
         return
       }
       clues.push(
-        { text: `${person.name} ${stands} לפני ${other.name} (לא בהכרח צמוד)`, holds: (o) => at(o, a) < at(o, b) },
-        { text: `${person.name} ${stands} ממש לפני ${other.name}`, holds: (o) => at(o, a) + 1 === at(o, b) },
+        {
+          text: short ? `${name} איפשהו לפני ${other.name}` : `${name} ${stands} לפני ${other.name} (לא בהכרח צמוד)`,
+          holds: (o) => at(o, a) < at(o, b),
+        },
+        {
+          text: short ? `${name} ממש לפני ${other.name}` : `${name} ${stands} ממש לפני ${other.name}`,
+          holds: (o) => at(o, a) + 1 === at(o, b),
+        },
       )
       if (a < b) {
         clues.push(
-          { text: `${person.name} ו${other.name} עומדים זה ליד זה`, holds: (o) => Math.abs(at(o, a) - at(o, b)) === 1 },
-          { text: `${person.name} ו${other.name} אינם עומדים זה ליד זה`, holds: (o) => Math.abs(at(o, a) - at(o, b)) > 1 },
+          {
+            text: short ? `${name} ליד ${other.name}` : `${name} ו${other.name} עומדים זה ליד זה`,
+            holds: (o) => Math.abs(at(o, a) - at(o, b)) === 1,
+          },
+          {
+            text: short ? `${name} לא ליד ${other.name}` : `${name} ו${other.name} אינם עומדים זה ליד זה`,
+            holds: (o) => Math.abs(at(o, a) - at(o, b)) > 1,
+          },
         )
       }
     })
@@ -156,14 +180,14 @@ const cluesFor = (cast: Person[]): Clue[] => {
 }
 
 // Picks true clues until at most `target` orders remain, then drops the redundant ones.
-const buildPuzzle = (rng: Rng, size: number, target: number) => {
+const buildPuzzle = (rng: Rng, size: number, target: number, short = false) => {
   const cast = shuffleWith(rng, people).slice(0, size)
   const orders = permutations(cast.map((_, index) => index))
   const secret = pick(rng, orders)
   const remaining = (clues: Clue[]) => orders.filter((order) => clues.every((clue) => clue.holds(order)))
   let chosen: Clue[] = []
 
-  for (const clue of shuffleWith(rng, cluesFor(cast).filter((item) => item.holds(secret)))) {
+  for (const clue of shuffleWith(rng, cluesFor(cast, short).filter((item) => item.holds(secret)))) {
     if (remaining(chosen).length <= target) {
       break
     }
@@ -179,7 +203,8 @@ const buildPuzzle = (rng: Rng, size: number, target: number) => {
     }
   }
 
-  const intro = `${cast.map((person) => person.name).join(', ')} עומדים בתור.`
+  const list = cast.map((person) => person.name).join(', ')
+  const intro = short ? `בתור: ${list}.` : `${list} עומדים בתור.`
   const prompt = `${intro}\n${chosen.map((clue) => `• ${clue.text}.`).join('\n')}`
 
   return { cast, orders, clues: chosen, solutions: remaining(chosen), prompt }
@@ -188,7 +213,7 @@ const buildPuzzle = (rng: Rng, size: number, target: number) => {
 const names = (cast: Person[], order: number[]): string => order.map((index) => cast[index].name).join(', ')
 
 const fullOrder = (rng: Rng): Draft | null => {
-  const { cast, orders, clues, solutions, prompt } = buildPuzzle(rng, 4, 1)
+  const { cast, orders, clues, solutions, prompt } = buildPuzzle(rng, 4, 1, true)
 
   if (solutions.length !== 1 || clues.length < 2) {
     return null
@@ -200,7 +225,7 @@ const fullOrder = (rng: Rng): Draft | null => {
   return {
     skill: 'חידות סידור',
     difficulty: 3,
-    prompt: `${prompt}\nמהו סדר התור, מהראשון לאחרון?`,
+    prompt: `${prompt}\nמה הסדר, מהראשון?`,
     correct: names(cast, solutions[0]),
     wrong: nearMisses.slice(0, 3).map((order) => names(cast, order)),
     explanation: `רק הסדר ${names(cast, solutions[0])} מקיים את כל התנאים. כל אחת מהאפשרויות האחרות מפרה לפחות תנאי אחד.`,
